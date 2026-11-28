@@ -1,14 +1,13 @@
-import React, { useEffect, useState, useCallback, createContext, useContext } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { api, setToken, getToken, setOnUnauthorized } from './api.js';
 import { useLang } from './i18n.jsx';
+import { PermCtx, usePerm, Show } from './perm.jsx';
 import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
+import UserMenu from './UserMenu.jsx';
 
-// Los permisos llegan del servidor en user.permissions; aquí solo se usan para mostrar u ocultar elementos.
-// Quien realmente los aplica es la API.
+// REGLA: cada elemento de la interfaz va en <Show id="ui.…"> y se registra en server/catalog.js (ver perm.jsx).
 const ROLES = ['admin', 'manager', 'user', 'viewer'];
-const PermCtx = createContext({ can: () => false, userId: null });
-const usePerm = () => useContext(PermCtx);
 
 const STAGES = ['nuevo', 'contactado', 'propuesta', 'ganado', 'perdido'];
 const useMoney = () => {
@@ -62,15 +61,19 @@ function Dashboard() {
   if (!d) return <p>{t('loading')}</p>;
   const max = Math.max(1, ...d.byStage.map((s) => s.count));
   const tiles = [
-    [t('d.contacts'), d.contacts], [t('d.openDeals'), d.openDeals],
-    [t('d.pipeline'), money(d.pipelineValue)], [t('d.won'), money(d.wonValue)],
-    [t('d.pending'), d.pendingTasks], [t('d.overdue'), d.overdueTasks],
+    ['ui.dashboard.contacts', t('d.contacts'), d.contacts],
+    ['ui.dashboard.open_deals', t('d.openDeals'), d.openDeals],
+    ['ui.dashboard.pipeline_value', t('d.pipeline'), money(d.pipelineValue)],
+    ['ui.dashboard.won_value', t('d.won'), money(d.wonValue)],
+    ['ui.dashboard.pending_tasks', t('d.pending'), d.pendingTasks],
+    ['ui.dashboard.overdue_tasks', t('d.overdue'), d.overdueTasks],
   ];
   return (
     <>
       <div className="tiles">
-        {tiles.map(([l, v]) => <div className="tile" key={l}><span>{l}</span><strong>{v}</strong></div>)}
+        {tiles.map(([id, l, v]) => <Show key={id} id={id}><div className="tile"><span>{l}</span><strong>{v}</strong></div></Show>)}
       </div>
+      <Show id="ui.dashboard.chart">
       <div className="card">
         <h3>{t('d.byStage')}</h3>
         {STAGES.map((st) => {
@@ -84,6 +87,7 @@ function Dashboard() {
           );
         })}
       </div>
+      </Show>
     </>
   );
 }
@@ -118,7 +122,7 @@ function Contacts() {
   return (
     <>
       <div className="toolbar">
-        <input placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Show id="ui.contacts.search"><input placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} /></Show>
         {can('contacts.create') && <button className="primary" onClick={() => { setError(''); setForm(emptyContact); }}>{t('newContact')}</button>}
       </div>
       {form && (
@@ -133,19 +137,29 @@ function Contacts() {
         </form>
       )}
       <table>
-        <thead><tr><th>{t('name')}</th><th>{t('email')}</th><th>{t('phone')}</th><th>{t('company')}</th><th /></tr></thead>
+        <thead>
+          <tr>
+            <th>{t('name')}</th>
+            <Show id="ui.contacts.col.email"><th>{t('email')}</th></Show>
+            <Show id="ui.contacts.col.phone"><th>{t('phone')}</th></Show>
+            <Show id="ui.contacts.col.company"><th>{t('company')}</th></Show>
+            <th />
+          </tr>
+        </thead>
         <tbody>
           {shown.map((c) => (
             <tr key={c.id}>
-              <td>{c.name}</td><td>{c.email}</td><td>{c.phone}</td><td>{c.company}</td>
+              <td>{c.name}</td>
+              <Show id="ui.contacts.col.email"><td>{c.email}</td></Show>
+              <Show id="ui.contacts.col.phone"><td>{c.phone}</td></Show>
+              <Show id="ui.contacts.col.company"><td>{c.company}</td></Show>
               <td className="actions">
                 {can('contacts.edit') && <button onClick={() => { setError(''); setForm(c); }}>{t('edit')}</button>}
                 {can('contacts.delete') && <button className="danger" onClick={() => remove(c)}>{t('delete')}</button>}
               </td>
             </tr>
           ))}
-          {!shown.length && <tr><td colSpan="5" className="muted">{t('noContacts')}</td></tr>}
-        </tbody>
+          {!shown.length && <tr><td colSpan="5" className="muted">{t('noContacts')}</td></tr>}        </tbody>
       </table>
     </>
   );
@@ -203,9 +217,11 @@ function Pipeline() {
             {deals.filter((d) => d.stage === st).map((d) => (
               <div className="deal" key={d.id}>
                 <strong>{d.title}</strong>
-                <div className="muted">{d.contact_name || t('noContact')}</div>
-                <div>{money(d.amount)}</div>
-                <select value={d.stage} disabled={!can('deals.edit')} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
+                <Show id="ui.deals.contact"><div className="muted">{d.contact_name || t('noContact')}</div></Show>
+                <Show id="ui.deals.amount"><div>{money(d.amount)}</div></Show>
+                <Show id="ui.deals.stage_select">
+                  <select value={d.stage} disabled={!can('deals.edit')} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
+                </Show>
                 <div className="actions">
                   {can('deals.edit') && <button onClick={() => { setError(''); setForm({ ...d, contact_id: d.contact_id || '' }); }}>{t('edit')}</button>}
                   {can('deals.delete') && <button className="danger" onClick={() => remove(d)}>{t('delete')}</button>}
@@ -253,8 +269,8 @@ function Tasks() {
         {tasks.map((task) => (
           <li key={task.id} className={task.done ? 'done' : ''}>
             <input type="checkbox" checked={!!task.done} disabled={!can('tasks.edit')} onChange={() => toggle(task)} />
-            <span className="grow">{task.title} {task.contact_name && <em className="muted">· {task.contact_name}</em>}</span>
-            {task.due_date && <span className={!task.done && task.due_date < today ? 'overdue' : 'muted'}>{task.due_date}</span>}
+            <span className="grow">{task.title} {task.contact_name && <Show id="ui.tasks.contact"><em className="muted">· {task.contact_name}</em></Show>}</span>
+            {task.due_date && <Show id="ui.tasks.due"><span className={!task.done && task.due_date < today ? 'overdue' : 'muted'}>{task.due_date}</span></Show>}
             {can('tasks.delete') && <button className="danger" onClick={() => remove(task)}>×</button>}
           </li>
         ))}
@@ -379,7 +395,7 @@ export default function App() {
   if (!ready) return null;
   if (!user) return (<><div className="floating">{langButton}</div><Login onLogin={setUser} /></>);
   const granted = new Set(user.permissions || []);
-  const perms = { can: (p) => granted.has(p), userId: user.id };
+  const perms = { can: (p) => granted.has(p), role: user.role, userId: user.id };
   const visible = TABS.filter((x) => granted.has(x.perm));
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
@@ -388,15 +404,17 @@ export default function App() {
       <header>
         <strong>{t('appName')}</strong>
         <nav>{visible.map((x) => <button key={x.key} className={x.key === current?.key ? 'active' : ''} onClick={() => setTab(x.key)}>{t(`tab.${x.key}`)}</button>)}</nav>
-        {langButton}
-        <button
-          className="theme-toggle"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          title={theme === 'dark' ? t('toLight') : t('toDark')}
-          aria-label={t('toggleTheme')}
-        >{theme === 'dark' ? '☀️' : '🌙'}</button>
-        <span className="muted">{user.name} · {t(`role.${user.role}`)}</span>
-        <button onClick={logout}>{t('logout')}</button>
+        <Show id="ui.header.language">{langButton}</Show>
+        <Show id="ui.header.theme">
+          <button
+            className="theme-toggle"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            title={theme === 'dark' ? t('toLight') : t('toDark')}
+            aria-label={t('toggleTheme')}
+          >{theme === 'dark' ? '☀️' : '🌙'}</button>
+        </Show>
+        <Show id="ui.header.usermenu"><UserMenu user={user} /></Show>
+        <Show id="ui.header.logout"><button onClick={logout}>{t('logout')}</button></Show>
       </header>
       <main>
         {current ? <current.Page key={current.key} /> : <p className="muted">{t('noAccess')}</p>}

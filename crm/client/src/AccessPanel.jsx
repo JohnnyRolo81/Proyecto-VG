@@ -2,17 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useLang } from './i18n.jsx';
 
-const GROUP_ICONS = { dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️' };
+const GROUP_ICONS = {
+  dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️',
+  ui_header: '🧭', ui_menu: '📂', ui_profile: '📄', ui_dashboard: '📊', ui_contacts: '📇', ui_deals: '💼', ui_tasks: '✅', ui_db: '🗄️',
+};
 
 export default function AccessPanel() {
   const { t } = useLang();
   const [state, setState] = useState(null); // { roles, catalog, matrix }
+  const [section, setSection] = useState('action'); // 'action' = módulos y acciones · 'ui' = elementos de la interfaz
   const [status, setStatus] = useState(null); // { ok, text }
   const load = () => api('/access').then(setState).catch((e) => setStatus({ ok: false, text: e.message }));
   useEffect(() => { load(); }, []);
   if (!state) return <p>{status ? <span className="error">{status.text}</span> : t('loading')}</p>;
 
-  const { roles, catalog, matrix } = state;
+  const { roles, matrix } = state;
+  const catalog = state.catalog.filter((p) => p.kind === section);
   const groups = [...new Set(catalog.map((p) => p.group))];
 
   // Aplica el cambio de inmediato en pantalla y lo guarda; si falla, vuelve a leer el estado real del servidor.
@@ -46,12 +51,20 @@ export default function AccessPanel() {
       <div className="access-head">
         <div>
           <h3>🛡️ {t('accessTitle')}</h3>
-          <p className="muted">{t('accessHelp')}</p>
+          <p className="muted">{section === 'ui' ? t('uiHelp') : t('accessHelp')}</p>
         </div>
         <div className="access-actions">
           {status && <span className={status.ok ? 'ok-msg' : 'error'}>{status.ok ? '✓ ' : ''}{status.text}</span>}
           <button onClick={reset}>{t('resetDefaults')}</button>
         </div>
+      </div>
+
+      <div className="segmented" role="tablist">
+        {['action', 'ui'].map((s) => (
+          <button key={s} role="tab" aria-selected={section === s} className={section === s ? 'active' : ''} onClick={() => setSection(s)}>
+            {s === 'action' ? '🔐' : '🧩'} {t(s === 'action' ? 'sectionActions' : 'sectionUi')}
+          </button>
+        ))}
       </div>
 
       <div className="db-scroll">

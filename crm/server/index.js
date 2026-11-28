@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import db from './db.js';
+import { CATALOG } from './catalog.js';
 
 const PORT = process.env.PORT || 4000;
 // Define JWT_SECRET en producción; en desarrollo se genera uno por arranque.
@@ -25,7 +26,7 @@ const wrap = (fn) => (req, res) => {
   }
 };
 const sign = (u) => jwt.sign({ id: u.id, role: u.role }, SECRET, { expiresIn: '8h' });
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, permissions: permsOf(u.role) });
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, created_at: u.created_at, permissions: permsOf(u.role) });
 const bearer = (req) => (req.headers.authorization || '').replace('Bearer ', '');
 
 // ---------- Niveles de acceso y permisos por elemento ----------
@@ -33,16 +34,7 @@ const bearer = (req) => (req.headers.authorization || '').replace('Bearer ', '')
 const LEVEL = { viewer: 1, user: 2, manager: 3, admin: 4 };
 const ROLES = Object.keys(LEVEL);
 
-// Catálogo de elementos: cada uno es un permiso "grupo.acción" que se puede activar/desactivar por rol.
-const CATALOG = [
-  ['dashboard', 'view'],
-  ['contacts', 'view'], ['contacts', 'create'], ['contacts', 'edit'], ['contacts', 'delete'],
-  ['deals', 'view'], ['deals', 'create'], ['deals', 'edit'], ['deals', 'delete'],
-  ['tasks', 'view'], ['tasks', 'create'], ['tasks', 'edit'], ['tasks', 'delete'],
-  ['db', 'view'],
-  ['users', 'view'], ['users', 'create'], ['users', 'edit'], ['users', 'delete'],
-  ['access', 'manage'],
-].map(([group, action]) => ({ key: `${group}.${action}`, group, action }));
+// Catálogo (ver catalog.js): acciones sobre los datos y elementos de la interfaz, activables por rol.
 const KEYS = new Set(CATALOG.map((p) => p.key));
 // Estos permisos son solo del admin y no se pueden conceder: evitarían una escalada de privilegios
 // (p. ej. alguien con "editar usuarios" podría ascenderse a admin).
@@ -51,6 +43,7 @@ const LOCKED = new Set(['users.view', 'users.create', 'users.edit', 'users.delet
 // Valores de fábrica: viewer solo ve, user crea/edita, manager además borra, el visor de BD queda solo para admin.
 function defaultAllowed(role, perm) {
   if (role === 'admin') return true;
+  if (perm.startsWith('ui.')) return true; // elementos de interfaz: visibles por defecto; el admin decide qué quitar
   if (LOCKED.has(perm) || perm === 'db.view') return false;
   const action = perm.split('.')[1];
   const needed = action === 'view' ? 1 : action === 'delete' ? 3 : 2;

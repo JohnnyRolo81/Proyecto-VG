@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useLang } from './i18n.jsx';
+import { Show } from './perm.jsx';
 
 const PAGE = 25;
 const ICONS = { users: '👤', contacts: '📇', deals: '💼', tasks: '✅' };
@@ -73,23 +74,25 @@ export default function DbViewer() {
     <div className="dbv">
       <p className="muted">{t('dbNote')}</p>
 
-      <div className="db-cards">
-        {tables.map((tb) => (
-          <button key={tb.name} className={`db-card ${tb.name === current ? 'active' : ''}`} onClick={() => pick(tb.name)}>
-            <span className="db-icon">{ICONS[tb.name]}</span>
-            <span className="db-meta">
-              <strong>{t(`tbl.${tb.name}`)}</strong>
-              <span className="muted">{tb.name} · {tb.columns.length} {t('columns')}</span>
-            </span>
-            <span className="db-count">{tb.count}</span>
-          </button>
-        ))}
-      </div>
+      <Show id="ui.db.cards">
+        <div className="db-cards">
+          {tables.map((tb) => (
+            <button key={tb.name} className={`db-card ${tb.name === current ? 'active' : ''}`} onClick={() => pick(tb.name)}>
+              <span className="db-icon">{ICONS[tb.name]}</span>
+              <span className="db-meta">
+                <strong>{t(`tbl.${tb.name}`)}</strong>
+                <span className="muted">{tb.name} · {tb.columns.length} {t('columns')}</span>
+              </span>
+              <span className="db-count">{tb.count}</span>
+            </button>
+          ))}
+        </div>
+      </Show>
 
       <div className="db-panel">
         <div className="db-head">
           <h3>{ICONS[current]} {t(`tbl.${current}`)}</h3>
-          <input className="db-search" type="search" placeholder={t('filterRows')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <Show id="ui.db.search"><input className="db-search" type="search" placeholder={t('filterRows')} value={q} onChange={(e) => setQ(e.target.value)} /></Show>
         </div>
         {error && <div className="error" style={{ padding: '0 16px 12px' }}>{error}</div>}
         {!data && !error && <p className="muted" style={{ padding: 16 }}>{t('loading')}</p>}
@@ -112,13 +115,15 @@ export default function DbViewer() {
                 <div className="db-empty"><span>{ICONS[current]}</span><p>{debouncedQ ? t('noMatches') : t('empty')}</p></div>
               )}
             </div>
-            <div className="db-foot">
-              <span className="muted">{data.total ? offset + 1 : 0}–{Math.min(offset + PAGE, data.total)} {t('of')} {data.total} {t('rows')}</span>
-              <span className="row">
-                <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t('prev')}</button>
-                <button disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>{t('next')}</button>
-              </span>
-            </div>
+            <Show id="ui.db.pagination">
+              <div className="db-foot">
+                <span className="muted">{data.total ? offset + 1 : 0}–{Math.min(offset + PAGE, data.total)} {t('of')} {data.total} {t('rows')}</span>
+                <span className="row">
+                  <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t('prev')}</button>
+                  <button disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>{t('next')}</button>
+                </span>
+              </div>
+            </Show>
           </>
         )}
       </div>

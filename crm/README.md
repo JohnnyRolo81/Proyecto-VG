@@ -35,6 +35,13 @@ visor de base de datos queda solo para admin.
 Gestionar usuarios y el propio panel son siempre solo del admin (están bloqueados en la
 matriz): concederlos permitiría que alguien se ascienda a admin.
 
+La pestaña tiene dos secciones: **Módulos y acciones** (qué puede hacer cada nivel con los datos) y
+**Elementos de la interfaz** (qué botones, textos, tarjetas o columnas ve cada nivel; lo apagado no se dibuja).
+
+**Regla del proyecto:** todo elemento nuevo de la interfaz se registra en `server/catalog.js` y se
+envuelve en `<Show id="ui.…">` para que sea controlable desde el panel. `npm run check` (en `server`)
+verifica que se cumpla; `npm start` lo ejecuta como aviso. Detalle en `CLAUDE.md`.
+
 Los permisos se guardan en la tabla `role_permissions`, se aplican en el servidor
 (`server/index.js`) y se leen en cada petición, así que un cambio surte efecto de
 inmediato. Siempre debe quedar al menos un admin.
