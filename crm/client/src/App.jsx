@@ -1,6 +1,13 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, createContext, useContext } from 'react';
 import { api, setToken, getToken, setOnUnauthorized } from './api.js';
 import { useLang } from './i18n.jsx';
+import DbViewer from './DbViewer.jsx';
+
+// Niveles de acceso (deben coincidir con el servidor, que es quien realmente los aplica)
+const ROLES = ['admin', 'manager', 'user', 'viewer'];
+const LEVEL = { viewer: 1, user: 2, manager: 3, admin: 4 };
+const PermCtx = createContext({ canWrite: false, canDelete: false, userId: null });
+const usePerm = () => useContext(PermCtx);
 
 const STAGES = ['nuevo', 'contactado', 'propuesta', 'ganado', 'perdido'];
 const useMoney = () => {
@@ -84,6 +91,7 @@ function Dashboard() {
 const emptyContact = { name: '', email: '', phone: '', company: '', notes: '' };
 function Contacts() {
   const { t } = useLang();
+  const { canWrite, canDelete } = usePerm();
   const [items, setItems] = useState([]);
   const [q, setQ] = useState('');
   const [form, setForm] = useState(null);
@@ -110,7 +118,7 @@ function Contacts() {
     <>
       <div className="toolbar">
         <input placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="primary" onClick={() => { setError(''); setForm(emptyContact); }}>{t('newContact')}</button>
+        {canWrite && <button className="primary" onClick={() => { setError(''); setForm(emptyContact); }}>{t('newContact')}</button>}
       </div>
       {form && (
         <form className="card grid" onSubmit={save}>
@@ -129,7 +137,10 @@ function Contacts() {
           {shown.map((c) => (
             <tr key={c.id}>
               <td>{c.name}</td><td>{c.email}</td><td>{c.phone}</td><td>{c.company}</td>
-              <td className="actions"><button onClick={() => { setError(''); setForm(c); }}>{t('edit')}</button><button className="danger" onClick={() => remove(c)}>{t('delete')}</button></td>
+              <td className="actions">
+                {canWrite && <button onClick={() => { setError(''); setForm(c); }}>{t('edit')}</button>}
+                {canDelete && <button className="danger" onClick={() => remove(c)}>{t('delete')}</button>}
+              </td>
             </tr>
           ))}
           {!shown.length && <tr><td colSpan="5" className="muted">{t('noContacts')}</td></tr>}
@@ -142,6 +153,7 @@ function Contacts() {
 /* ---------------- Pipeline ---------------- */
 function Pipeline() {
   const { t } = useLang();
+  const { canWrite, canDelete } = usePerm();
   const money = useMoney();
   const [deals, setDeals] = useState([]);
   const [contacts, setContacts] = useState([]);
@@ -168,7 +180,7 @@ function Pipeline() {
     <>
       <div className="toolbar">
         <span />
-        <button className="primary" onClick={() => { setError(''); setForm({ title: '', amount: '', stage: 'nuevo', contact_id: '' }); }}>{t('newDeal')}</button>
+        {canWrite && <button className="primary" onClick={() => { setError(''); setForm({ title: '', amount: '', stage: 'nuevo', contact_id: '' }); }}>{t('newDeal')}</button>}
       </div>
       {form && (
         <form className="card grid" onSubmit={save}>
@@ -192,8 +204,11 @@ function Pipeline() {
                 <strong>{d.title}</strong>
                 <div className="muted">{d.contact_name || t('noContact')}</div>
                 <div>{money(d.amount)}</div>
-                <select value={d.stage} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
-                <div className="actions"><button onClick={() => { setError(''); setForm({ ...d, contact_id: d.contact_id || '' }); }}>{t('edit')}</button><button className="danger" onClick={() => remove(d)}>{t('delete')}</button></div>
+                <select value={d.stage} disabled={!canWrite} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
+                <div className="actions">
+                  {canWrite && <button onClick={() => { setError(''); setForm({ ...d, contact_id: d.contact_id || '' }); }}>{t('edit')}</button>}
+                  {canDelete && <button className="danger" onClick={() => remove(d)}>{t('delete')}</button>}
+                </div>
               </div>
             ))}
           </div>
@@ -206,6 +221,7 @@ function Pipeline() {
 /* ---------------- Tareas ---------------- */
 function Tasks() {
   const { t } = useLang();
+  const { canWrite, canDelete } = usePerm();
   const [tasks, setTasks] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [form, setForm] = useState({ title: '', due_date: '', contact_id: '' });
@@ -223,7 +239,7 @@ function Tasks() {
 
   return (
     <>
-      <form className="card toolbar" onSubmit={add}>
+      {canWrite && <form className="card toolbar" onSubmit={add}>
         <input placeholder={t('newTask')} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
         <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
         <select value={form.contact_id} onChange={(e) => setForm({ ...form, contact_id: e.target.value })}>
@@ -231,14 +247,14 @@ function Tasks() {
           {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <button className="primary">{t('add')}</button>
-      </form>
+      </form>}
       <ul className="tasks">
         {tasks.map((task) => (
           <li key={task.id} className={task.done ? 'done' : ''}>
-            <input type="checkbox" checked={!!task.done} onChange={() => toggle(task)} />
+            <input type="checkbox" checked={!!task.done} disabled={!canWrite} onChange={() => toggle(task)} />
             <span className="grow">{task.title} {task.contact_name && <em className="muted">· {task.contact_name}</em>}</span>
             {task.due_date && <span className={!task.done && task.due_date < today ? 'overdue' : 'muted'}>{task.due_date}</span>}
-            <button className="danger" onClick={() => remove(task)}>×</button>
+            {canDelete && <button className="danger" onClick={() => remove(task)}>×</button>}
           </li>
         ))}
         {!tasks.length && <li className="muted">{t('noTasks')}</li>}
@@ -248,32 +264,73 @@ function Tasks() {
 }
 
 /* ---------------- Usuarios (solo admin) ---------------- */
-function NewUser() {
+const RoleOptions = () => {
   const { t } = useLang();
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  return ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>);
+};
+
+function Users() {
+  const { t } = useLang();
+  const { userId } = usePerm();
+  const [users, setUsers] = useState([]);
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'user' });
   const [msg, setMsg] = useState('');
+  const load = useCallback(() => api('/users').then(setUsers), []);
+  useEffect(() => { load(); }, [load]);
+
   async function submit(e) {
     e.preventDefault();
     try {
-      await api('/auth/register', { method: 'POST', body: form });
+      await api('/users', { method: 'POST', body: form });
       setMsg(`${t('userCreated')}: ${form.email}`);
-      setForm({ name: '', email: '', password: '' });
+      setForm({ name: '', email: '', password: '', role: 'user' });
+      load();
     } catch (err) { setMsg(err.message); }
   }
+  const run = async (fn) => { try { setMsg(''); await fn(); load(); } catch (err) { setMsg(err.message); load(); } };
+  const changeRole = (u, role) => run(() => api(`/users/${u.id}`, { method: 'PUT', body: { role } }));
+  const resetPassword = (u) => {
+    const password = prompt(t('newPassword'));
+    if (password) run(() => api(`/users/${u.id}`, { method: 'PUT', body: { password } }));
+  };
+  const remove = (u) => { if (confirm(`${t('confirmDeleteUser')} ${u.email}?`)) run(() => api(`/users/${u.id}`, { method: 'DELETE' })); };
+
   return (
-    <form className="card grid" onSubmit={submit}>
-      <h3>{t('createUser')}</h3>
-      <input placeholder={t('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-      <input type="email" placeholder={t('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-      <input type="password" placeholder={t('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-      {msg && <div className="muted">{msg}</div>}
-      <button className="primary">{t('create')}</button>
-    </form>
+    <>
+      <form className="card grid" onSubmit={submit}>
+        <h3>{t('createUser')}</h3>
+        <input placeholder={t('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+        <input type="email" placeholder={t('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+        <input type="password" placeholder={t('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><RoleOptions /></select>
+        <button className="primary">{t('create')}</button>
+      </form>
+      {msg && <div className="error" style={{ marginBottom: 12 }}>{msg}</div>}
+      <h3>{t('usersTitle')}</h3>
+      <p className="muted">{t('roleHelp')}</p>
+      <table>
+        <thead><tr><th>{t('name')}</th><th>{t('email')}</th><th>{t('role')}</th><th /></tr></thead>
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.id}>
+              <td>{u.name} {u.id === userId && <span className="muted">{t('you')}</span>}</td>
+              <td>{u.email}</td>
+              <td><select value={u.role} onChange={(e) => changeRole(u, e.target.value)}><RoleOptions /></select></td>
+              <td className="actions">
+                <button onClick={() => resetPassword(u)}>{t('newPassword').split(' (')[0]}</button>
+                {u.id !== userId && <button className="danger" onClick={() => remove(u)}>{t('delete')}</button>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
 /* ---------------- App ---------------- */
-const TABS = { dashboard: Dashboard, contactos: Contacts, pipeline: Pipeline, tareas: Tasks, usuarios: NewUser };
+const ADMIN_TABS = ['usuarios', 'basedatos'];
+const TABS = { dashboard: Dashboard, contactos: Contacts, pipeline: Pipeline, tareas: Tasks, usuarios: Users, basedatos: DbViewer };
 
 export default function App() {
   const { t, lang, setLang } = useLang();
@@ -308,8 +365,10 @@ export default function App() {
   if (!ready) return null;
   if (!user) return (<><div className="floating">{langButton}</div><Login onLogin={setUser} /></>);
   const Page = TABS[tab];
-  const tabs = Object.keys(TABS).filter((k) => k !== 'usuarios' || user.role === 'admin');
+  const tabs = Object.keys(TABS).filter((k) => !ADMIN_TABS.includes(k) || user.role === 'admin');
+  const perms = { canWrite: LEVEL[user.role] >= LEVEL.user, canDelete: LEVEL[user.role] >= LEVEL.manager, userId: user.id };
   return (
+    <PermCtx.Provider value={perms}>
     <div className="app">
       <header>
         <strong>{t('appName')}</strong>
@@ -321,10 +380,14 @@ export default function App() {
           title={theme === 'dark' ? t('toLight') : t('toDark')}
           aria-label={t('toggleTheme')}
         >{theme === 'dark' ? '☀️' : '🌙'}</button>
-        <span className="muted">{user.name}</span>
+        <span className="muted">{user.name} · {t(`role.${user.role}`)}</span>
         <button onClick={logout}>{t('logout')}</button>
       </header>
-      <main><Page key={tab} /></main>
+      <main>
+        {!perms.canWrite && <p className="muted">{t('readOnlyNote')}</p>}
+        <Page key={tab} />
+      </main>
     </div>
+    </PermCtx.Provider>
   );
 }

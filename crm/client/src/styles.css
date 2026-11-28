@@ -2,6 +2,39 @@
 :root[data-theme="dark"] { --bg:#12151c; --card:#1b2029; --text:#e6e9ef; --muted:#8c95a8; --border:#2c3342; color-scheme: dark; }
 .theme-toggle { padding:6px 10px; line-height:1; }
 .lang-toggle { padding:6px 10px; line-height:1; font-weight:600; }
+button:disabled { opacity:.5; cursor:default; }
+
+/* ---- Visor de base de datos ---- */
+.dbv .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.92em; }
+.dbv .dim { color:var(--muted); }
+.db-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:12px 0 20px; }
+.db-card { display:flex; align-items:center; gap:12px; text-align:left; padding:14px; border-radius:12px; transition:transform .12s, box-shadow .12s, border-color .12s; }
+.db-card:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(0,0,0,.08); }
+.db-card.active { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+.db-icon { font-size:1.5em; width:44px; height:44px; display:grid; place-items:center; border-radius:10px; background:color-mix(in srgb, var(--accent) 12%, transparent); }
+.db-meta { display:grid; flex:1; gap:2px; min-width:0; }
+.db-meta .muted { font-size:.8em; }
+.db-count { font-size:1.5em; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; }
+.db-panel { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.db-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border-bottom:1px solid var(--border); }
+.db-head h3 { margin:0; }
+.db-search { width:240px; max-width:50%; }
+.db-scroll { overflow:auto; max-height:60vh; }
+.db-table { border-radius:0; font-size:.93em; }
+.db-table thead th { position:sticky; top:0; z-index:1; background:color-mix(in srgb, var(--card) 88%, var(--accent) 12%); font-size:.76em; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); white-space:nowrap; border-bottom:2px solid var(--border); }
+.db-table tbody tr:nth-child(even) { background:color-mix(in srgb, var(--card) 96%, var(--text) 4%); }
+.db-table tbody tr:hover { background:color-mix(in srgb, var(--card) 90%, var(--accent) 10%); }
+.db-table td { white-space:nowrap; max-width:320px; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; }
+.db-table .num, .db-table th.num { text-align:right; }
+.who { display:inline-flex; align-items:center; gap:10px; }
+.avatar { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:.72em; font-weight:700; color:#fff; background:linear-gradient(135deg,var(--accent),#8b5cf6); flex:none; }
+.chip { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.82em; font-weight:600; color:var(--c); background:color-mix(in srgb, var(--c) 14%, transparent); border:1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.link { color:var(--accent); text-decoration:none; }
+.link:hover { text-decoration:underline; }
+.db-empty { display:grid; justify-items:center; gap:4px; padding:40px 16px; color:var(--muted); }
+.db-empty span { font-size:2.4em; opacity:.6; }
+.db-foot { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid var(--border); }
+@media (max-width:640px) { .db-head { flex-direction:column; align-items:stretch; } .db-search { width:100%; max-width:none; } }
 .floating { position:fixed; top:12px; right:16px; }
 * { box-sizing: border-box; }
 body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
@@ -17,7 +50,8 @@ button.danger { color:var(--danger); }
 .login h1 { margin:0; }
 header { display:flex; gap:16px; align-items:center; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--border); }
 header nav { display:flex; gap:6px; flex:1; }
-header nav button { border:0; text-transform:capitalize; }
+header nav button { border:0; }
+header nav button::first-letter { text-transform:uppercase; }
 header nav button.active { background:var(--accent); color:#fff; }
 main { max-width:1100px; margin:24px auto; padding:0 24px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
