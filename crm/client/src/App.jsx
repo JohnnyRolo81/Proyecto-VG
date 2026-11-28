@@ -6,14 +6,28 @@ import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
 import UserMenu from './UserMenu.jsx';
 import { ResetNotice } from './ResetPassword.jsx';
+import RegionsAdmin from './RegionsAdmin.jsx';
+import { RegionProvider, useRegion, useNow, cityOf } from './region.jsx';
 
 // REGLA: cada elemento de la interfaz va en <Show id="ui.…"> y se registra en server/catalog.js (ver perm.jsx).
 
 const STAGES = ['nuevo', 'contactado', 'propuesta', 'ganado', 'perdido'];
-const useMoney = () => {
-  const { lang } = useLang();
-  return (n) => new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'es-MX', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n || 0);
-};
+// Los montos se guardan en USD; se muestran en la moneda del país donde está el usuario (ver region.jsx).
+const useMoney = () => useRegion().money;
+
+/* ---------------- Lugar, hora y moneda (barra superior) ---------------- */
+function LocationBar() {
+  const { region, displayTz, timeIn, matched } = useRegion();
+  const now = useNow(15000);
+  const place = matched ? region.name : `${region.name} · ${cityOf(displayTz)}`;
+  return (
+    <div className="locbar">
+      <Show id="ui.header.place"><span title={displayTz}>📍 {place}</span></Show>
+      <Show id="ui.header.time"><span title={displayTz}>🕐 {timeIn(now)}</span></Show>
+      <Show id="ui.header.currency"><span>💱 {region.currency}</span></Show>
+    </div>
+  );
+}
 const StageOptions = () => {
   const { t } = useLang();
   return STAGES.map((s) => <option key={s} value={s}>{t(`stage.${s}`)}</option>);
@@ -169,7 +183,7 @@ function Contacts() {
 function Pipeline() {
   const { t } = useLang();
   const { can } = usePerm();
-  const money = useMoney();
+  const { money, toLocal, toUsd, region } = useRegion();
   const [deals, setDeals] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [form, setForm] = useState(null);
@@ -181,7 +195,8 @@ function Pipeline() {
     e.preventDefault();
     setError('');
     try {
-      const body = { ...form, amount: Number(form.amount) || 0, contact_id: form.contact_id ? Number(form.contact_id) : null };
+      // El campo está en la moneda local; se guarda en USD.
+      const body = { ...form, amount: toUsd(form.amount), contact_id: form.contact_id ? Number(form.contact_id) : null };
       if (form.id) await api(`/deals/${form.id}`, { method: 'PUT', body });
       else await api('/deals', { method: 'POST', body });
       setForm(null); load();
@@ -200,7 +215,7 @@ function Pipeline() {
       {form && (
         <form className="card grid" onSubmit={save}>
           <input placeholder={t('title')} value={form.title} onChange={set('title')} required />
-          <input placeholder={t('amount')} type="number" min="0" value={form.amount} onChange={set('amount')} />
+          <input placeholder={`${t('amount')} (${region.currency})`} type="number" min="0" step="any" value={form.amount} onChange={set('amount')} />
           <select value={form.stage} onChange={set('stage')}><StageOptions /></select>
           <select value={form.contact_id || ''} onChange={set('contact_id')}>
             <option value="">{t('noContactOpt')}</option>
@@ -223,7 +238,7 @@ function Pipeline() {
                   <select value={d.stage} disabled={!can('deals.edit')} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
                 </Show>
                 <div className="actions">
-                  {can('deals.edit') && <button onClick={() => { setError(''); setForm({ ...d, contact_id: d.contact_id || '' }); }}>{t('edit')}</button>}
+                  {can('deals.edit') && <button onClick={() => { setError(''); setForm({ ...d, amount: Math.round(toLocal(d.amount) * 100) / 100, contact_id: d.contact_id || '' }); }}>{t('edit')}</button>}
                   {can('deals.delete') && <button className="danger" onClick={() => remove(d)}>{t('delete')}</button>}
                 </div>
               </div>
@@ -356,6 +371,7 @@ const TABS = [
   { key: 'usuarios', perm: 'users.view', Page: Users },
   { key: 'basedatos', perm: 'db.view', Page: DbViewer },
   { key: 'acceso', perm: 'access.manage', Page: AccessPanel },
+  { key: 'regiones', perm: 'regions.manage', Page: RegionsAdmin },
 ];
 
 export default function App() {
@@ -365,6 +381,8 @@ export default function App() {
   const [tab, setTab] = useState('dashboard');
   const [roles, setRoles] = useState([]);
   const reloadRoles = useCallback(() => api('/roles').then(setRoles).catch(() => {}), []);
+  const [regions, setRegions] = useState([]);
+  const reloadRegions = useCallback(() => api('/regions').then(setRegions).catch(() => {}), []);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('crm_theme');
@@ -386,8 +404,8 @@ export default function App() {
 
   // Al cambiar de pestaña se relee el usuario: así los cambios del panel de acceso se reflejan sin volver a iniciar sesión.
   useEffect(() => {
-    if (getToken()) { api('/auth/me').then(setUser).catch(() => {}); reloadRoles(); }
-  }, [tab, reloadRoles]);
+    if (getToken()) { api('/auth/me').then(setUser).catch(() => {}); reloadRoles(); reloadRegions(); }
+  }, [tab, reloadRoles, reloadRegions]);
 
   const langButton = (
     <button className="lang-toggle" onClick={() => setLang(lang === 'es' ? 'en' : 'es')} title={t('switchLang')} aria-label={t('switchLang')}>
@@ -403,11 +421,13 @@ export default function App() {
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
     <RolesCtx.Provider value={{ roles, reload: reloadRoles }}>
+    <RegionProvider regions={regions} reload={reloadRegions}>
     <PermCtx.Provider value={perms}>
     <div className="app">
       <header>
         <strong>{t('appName')}</strong>
         <nav>{visible.map((x) => <button key={x.key} className={x.key === current?.key ? 'active' : ''} onClick={() => setTab(x.key)}>{t(`tab.${x.key}`)}</button>)}</nav>
+        <LocationBar />
         <Show id="ui.header.language">{langButton}</Show>
         <Show id="ui.header.theme">
           <button
@@ -426,6 +446,7 @@ export default function App() {
       </main>
     </div>
     </PermCtx.Provider>
+    </RegionProvider>
     </RolesCtx.Provider>
   );
 }

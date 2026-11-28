@@ -19,6 +19,21 @@ Terminal 2 (web, puerto 5173):
 Abre http://localhost:5173. La primera cuenta que crees será administrador;
 después solo un admin puede crear y gestionar usuarios (pestaña "usuarios").
 
+## Ubicación, hora y moneda
+
+La barra superior muestra el **lugar**, la **hora** y la **moneda** del país desde donde se abre el CRM, y el
+perfil tiene una sección "Ubicación" con el detalle. La detección usa la **zona horaria del navegador**
+(sin servicios externos ni permisos): el país cuya lista de zonas la contenga; si ninguno, "Resto del mundo".
+Es aproximada (no distingue la ciudad exacta ni una VPN).
+
+- Valores de fábrica: Colombia → COP (America/Bogota, tasa 4000, **ajústala a la real**) y el resto del mundo → USD
+  con la hora del propio usuario.
+- **Los montos se guardan siempre en USD** y se muestran convertidos con la tasa del país. Al crear o editar una
+  oportunidad el monto se escribe en la moneda local y se guarda convertido a USD.
+- El admin edita todo en la pestaña **Países y monedas**: país, moneda (código ISO), zona horaria (la hora que se
+  muestra), otras zonas que detectan ese país y la tasa (unidades por 1 USD). Una zona horaria solo puede
+  pertenecer a un país. Un cambio de tasa cambia lo que se muestra, no lo guardado.
+
 ## Resetear la contraseña de un usuario (admin)
 
 Para quien no puede recuperar su cuenta (sin acceso a su correo ni a su contraseña). En

@@ -11,6 +11,17 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'user',
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- Países: moneda, zona horaria y tasa de cambio (unidades de la moneda por 1 USD). Los montos se guardan en USD.
+-- La fila is_default=1 ("Resto del mundo") se usa cuando la zona horaria del usuario no pertenece a ningún país.
+CREATE TABLE IF NOT EXISTS regions (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  timezone TEXT,
+  timezones TEXT NOT NULL DEFAULT '[]',
+  rate REAL NOT NULL DEFAULT 1,
+  is_default INTEGER NOT NULL DEFAULT 0
+);
 -- Niveles de acceso creados por el admin. Los 4 de fábrica (viewer, user, manager, admin) son implícitos.
 CREATE TABLE IF NOT EXISTS roles (
   key TEXT PRIMARY KEY,

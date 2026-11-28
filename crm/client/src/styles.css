@@ -111,6 +111,15 @@ button:disabled { opacity:.5; cursor:default; }
 .rp-secret-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .rp-secret code { font-size:1.25em; font-weight:700; letter-spacing:.04em; user-select:all; word-break:break-all; }
 .notice-warn { padding:10px 12px; border-radius:10px; background:color-mix(in srgb, #d98a00 14%, transparent); border:1px solid color-mix(in srgb, #d98a00 35%, transparent); }
+/* ---- Lugar, hora y moneda + pantalla de países ---- */
+.locbar { display:flex; align-items:center; gap:6px; font-size:.82em; font-weight:600; white-space:nowrap; }
+.locbar > span { padding:4px 10px; border-radius:999px; background:color-mix(in srgb, var(--accent) 10%, transparent); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.loc-note { margin:-8px 0 16px; font-size:.82em; }
+.rg-detected { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+.rg-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.rg-wide { grid-column:1 / -1; }
+.rg-hint { font-size:.8em; }
+.rg-current td { background:color-mix(in srgb, #1f9d55 8%, transparent); }
 .floating { position:fixed; top:12px; right:16px; }
 * { box-sizing: border-box; }
 body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
@@ -124,9 +133,10 @@ button.danger { color:var(--danger); }
 .login { min-height:100vh; display:grid; place-items:center; }
 .login .card { width:320px; display:grid; gap:10px; }
 .login h1 { margin:0; }
-header { display:flex; gap:16px; align-items:center; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--border); }
+header { flex-wrap:wrap; display:flex; gap:16px; align-items:center; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--border); }
 header nav { display:flex; gap:6px; flex:1; }
-header nav button { border:0; }
+header nav { flex-wrap:wrap; }
+header nav button { border:0; white-space:nowrap; }
 header nav button::first-letter { text-transform:uppercase; }
 header nav button.active { background:var(--accent); color:#fff; }
 main { max-width:1100px; margin:24px auto; padding:0 24px; }

@@ -55,7 +55,7 @@ loadRoles();
 const KEYS = new Set(CATALOG.map((p) => p.key));
 // Estos permisos son solo del admin y no se pueden conceder: evitarían una escalada de privilegios
 // (p. ej. alguien con "editar usuarios" podría ascenderse a admin).
-const LOCKED = new Set(['users.view', 'users.create', 'users.edit', 'users.delete', 'access.manage']);
+const LOCKED = new Set(['users.view', 'users.create', 'users.edit', 'users.delete', 'access.manage', 'regions.manage']);
 
 // Valores de fábrica: viewer solo ve, user crea/edita, manager además borra, el visor de BD queda solo para admin.
 function defaultAllowed(role, perm) {
@@ -432,6 +432,87 @@ app.delete('/api/access/roles/:key', auth, needs('access.manage'), wrap((req, re
   loadRoles();
   loadPerms();
   res.json(accessState());
+}));
+
+// ---------- Países, monedas y horas ----------
+// El cliente detecta el país con la zona horaria del navegador (sin servicios externos): el país cuya lista
+// "timezones" la contenga; si ninguno, se usa el predeterminado ("Resto del mundo", USD, hora del propio usuario).
+// Los montos se guardan siempre en USD y el cliente los muestra convertidos con la tasa del país.
+const DEFAULT_REGION = 'ROW';
+const BASE_CURRENCY = 'USD';
+const freshRegions = !db.prepare('SELECT 1 FROM regions WHERE code=?').get(DEFAULT_REGION);
+db.prepare('INSERT OR IGNORE INTO regions (code,name,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,1)')
+  .run(DEFAULT_REGION, 'Resto del mundo', BASE_CURRENCY, null, '[]', 1);
+// Colombia solo se siembra la primera vez: si el admin la elimina, no reaparece al reiniciar.
+if (freshRegions) {
+  db.prepare('INSERT INTO regions (code,name,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,0)')
+    .run('CO', 'Colombia', 'COP', 'America/Bogota', '["America/Bogota"]', 4000);
+}
+const regionOut = (r) => ({ ...r, timezones: JSON.parse(r.timezones), is_default: !!r.is_default });
+const allRegions = () => db.prepare('SELECT * FROM regions ORDER BY is_default, name').all().map(regionOut);
+const validTz = (z) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch { return false; } };
+const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
+
+// Valida y normaliza los datos de un país; devuelve { error } o { value }.
+function parseRegion(b, code, isDefault) {
+  const name = String(b.name || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 60) return { error: 'El nombre debe tener entre 2 y 60 caracteres' };
+  const currency = String(b.currency || '').trim().toUpperCase();
+  if (!CURRENCIES.has(currency)) return { error: `Moneda no válida: ${b.currency}. Usa un código ISO de 3 letras (COP, USD, EUR…)` };
+  let rate = Number(b.rate);
+  if (currency === BASE_CURRENCY) rate = 1; // la moneda base siempre vale 1
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 1e9) return { error: 'La tasa debe ser un número mayor que 0' };
+  let timezone = null;
+  let timezones = [];
+  if (!isDefault) {
+    timezone = String(b.timezone || '').trim();
+    if (!validTz(timezone)) return { error: `Zona horaria no válida: ${b.timezone}. Ejemplo: America/Bogota` };
+    const extra = Array.isArray(b.timezones) ? b.timezones.map((z) => String(z).trim()).filter(Boolean) : [];
+    timezones = [...new Set([timezone, ...extra])];
+    if (timezones.length > 40) return { error: 'Demasiadas zonas horarias (máx. 40)' };
+    const bad = timezones.find((z) => !validTz(z));
+    if (bad) return { error: `Zona horaria no válida: ${bad}` };
+    // Una zona horaria solo puede detectar a un país, si no la detección sería ambigua.
+    for (const other of allRegions()) {
+      const clash = other.code !== code && timezones.find((z) => other.timezones.includes(z));
+      if (clash) return { error: `La zona horaria ${clash} ya pertenece a ${other.name}`, status: 409 };
+    }
+  }
+  return { value: { name, currency, rate, timezone, timezones } };
+}
+
+// Lectura para cualquier usuario con sesión: la interfaz la necesita para mostrar lugar, hora y moneda.
+app.get('/api/regions', auth, wrap((req, res) => res.json(allRegions())));
+
+app.post('/api/regions', auth, needs('regions.manage'), wrap((req, res) => {
+  const code = String(req.body.code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === DEFAULT_REGION) return res.status(400).json({ error: 'El código del país son 2 letras (ISO), p. ej. CO, MX, ES' });
+  if (db.prepare('SELECT 1 FROM regions WHERE code=?').get(code)) return res.status(409).json({ error: `El país ${code} ya existe` });
+  const p = parseRegion(req.body, code, false);
+  if (p.error) return res.status(p.status || 400).json({ error: p.error });
+  const v = p.value;
+  db.prepare('INSERT INTO regions (code,name,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,0)')
+    .run(code, v.name, v.currency, v.timezone, JSON.stringify(v.timezones), v.rate);
+  res.status(201).json(allRegions());
+}));
+
+app.put('/api/regions/:code', auth, needs('regions.manage'), wrap((req, res) => {
+  const cur = db.prepare('SELECT * FROM regions WHERE code=?').get(String(req.params.code).toUpperCase());
+  if (!cur) return res.status(404).json({ error: 'País no encontrado' });
+  const p = parseRegion(req.body, cur.code, !!cur.is_default);
+  if (p.error) return res.status(p.status || 400).json({ error: p.error });
+  const v = p.value;
+  db.prepare('UPDATE regions SET name=?, currency=?, timezone=?, timezones=?, rate=? WHERE code=?')
+    .run(v.name, v.currency, v.timezone, JSON.stringify(v.timezones), v.rate, cur.code);
+  res.json(allRegions());
+}));
+
+app.delete('/api/regions/:code', auth, needs('regions.manage'), wrap((req, res) => {
+  const cur = db.prepare('SELECT * FROM regions WHERE code=?').get(String(req.params.code).toUpperCase());
+  if (!cur) return res.status(404).json({ error: 'País no encontrado' });
+  if (cur.is_default) return res.status(400).json({ error: 'No se puede eliminar "Resto del mundo": es el valor por defecto' });
+  db.prepare('DELETE FROM regions WHERE code=?').run(cur.code);
+  res.json(allRegions());
 }));
 
 // ---------- Dashboard ----------

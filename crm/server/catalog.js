@@ -20,11 +20,12 @@ export const CATALOG = [
   ...action('db', ['view']),
   ...action('users', ['view', 'create', 'edit', 'delete']),
   ...action('access', ['manage']),
+  ...action('regions', ['manage']),
 
   // ----- Elementos de la interfaz (qué se ve en pantalla) -----
-  ...ui('header', ['language', 'theme', 'usermenu', 'logout']),
+  ...ui('header', ['place', 'time', 'currency', 'language', 'theme', 'usermenu', 'logout']),
   ...ui('menu', ['identity', 'profile']),
-  ...ui('profile', ['email', 'role', 'since', 'permissions']),
+  ...ui('profile', ['email', 'role', 'since', 'location', 'permissions']),
   ...ui('dashboard', ['contacts', 'open_deals', 'pipeline_value', 'won_value', 'pending_tasks', 'overdue_tasks', 'chart']),
   ...ui('contacts', ['search', 'col.email', 'col.phone', 'col.company']),
   ...ui('deals', ['amount', 'contact', 'stage_select']),

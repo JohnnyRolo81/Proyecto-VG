@@ -1,15 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLang } from './i18n.jsx';
 import { Show, useRoleName, roleColor } from './perm.jsx';
+import { useRegion, useNow, cityOf } from './region.jsx';
 
-const GROUPS = ['dashboard', 'contacts', 'deals', 'tasks', 'db', 'users', 'access'];
-const GROUP_ICONS = { dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️' };
+const GROUPS = ['dashboard', 'contacts', 'deals', 'tasks', 'db', 'users', 'access', 'regions'];
+const GROUP_ICONS = { dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️', regions: '🌎' };
 
 const initials = (s) => String(s).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
 function ProfileModal({ user, onClose }) {
   const { t, lang } = useLang();
   const roleName = useRoleName();
+  const { region, deviceTz, displayTz, matched, locale, timeIn } = useRegion();
+  const now = useNow(1000);
+  let currencyName = region.currency;
+  try { currencyName = new Intl.DisplayNames([locale], { type: 'currency' }).of(region.currency) || region.currency; } catch { /* sin nombre */ }
   const closeRef = useRef(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -42,6 +47,20 @@ function ProfileModal({ user, onClose }) {
           <Show id="ui.profile.role"><div><dt>{t('role')}</dt><dd>{roleName(user.role)}</dd></div></Show>
           <Show id="ui.profile.since"><div><dt>{t('memberSince')}</dt><dd>{since}</dd></div></Show>
         </dl>
+
+        <Show id="ui.profile.location">
+          <h3 className="profile-sub">{t('loc.title')}</h3>
+          <dl className="profile-data">
+            <div><dt>{t('loc.place')}</dt><dd>{matched ? region.name : `${region.name} · ${cityOf(displayTz)}`}</dd></div>
+            <div><dt>{t('loc.tz')}</dt><dd>{displayTz}</dd></div>
+            <div><dt>{t('loc.time')}</dt><dd>{timeIn(now, { dateStyle: 'medium', timeStyle: 'medium' })}</dd></div>
+            <div><dt>{t('loc.currency')}</dt><dd>{currencyName} ({region.currency})</dd></div>
+            {region.currency !== 'USD' && (
+              <div><dt>{t('loc.rate')}</dt><dd>1 USD = {new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(region.rate)} {region.currency}</dd></div>
+            )}
+          </dl>
+          <p className="muted loc-note">{(matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}</p>
+        </Show>
 
         <Show id="ui.profile.permissions">
           <h3 className="profile-sub">{t('myAccess')}</h3>
