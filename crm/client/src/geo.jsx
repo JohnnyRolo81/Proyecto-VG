@@ -22,6 +22,40 @@ export const kmBetween = (lat1, lon1, lat2, lon2) => {
 };
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// Desfase actual de una zona horaria respecto a UTC, en minutos (null si no se puede calcular).
+export function offsetMinutes(tz, date = new Date()) {
+  try {
+    const v = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(date).find((p) => p.type === 'timeZoneName')?.value || '';
+    const m = /GMT([+-])(\d{2}):(\d{2})/.exec(v);
+    return m ? (m[1] === '-' ? -1 : 1) * (parseInt(m[2], 10) * 60 + parseInt(m[3], 10)) : 0; // "GMT" a secas = UTC
+  } catch { return null; }
+}
+
+// País de la zona horaria del navegador (POST /api/geo/zone). Solo se consulta cuando hay GPS que comparar, y se
+// guarda en la sesión para no repetirla. Si falla, region.jsx compara las zonas por su desfase (plan B).
+export function useZoneCountry(tz, enabled, lang) {
+  const [state, setState] = useState({ code: null, name: null, status: 'idle' }); // idle | loading | ok | error
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const key = `crm_zone_${tz}_${lang}`;
+    try {
+      const cached = sessionStorage.getItem(key);
+      if (cached) { setState(JSON.parse(cached)); return undefined; }
+    } catch { /* sin almacenamiento */ }
+    let cancelled = false;
+    setState({ code: null, name: null, status: 'loading' });
+    api('/geo/zone', { method: 'POST', body: { tz, lang } })
+      .then((r) => {
+        const s = { code: r.country_code, name: r.country, status: 'ok' };
+        try { sessionStorage.setItem(key, JSON.stringify(s)); } catch { /* sin almacenamiento */ }
+        if (!cancelled) setState(s);
+      })
+      .catch(() => { if (!cancelled) setState({ code: null, name: null, status: 'error' }); });
+    return () => { cancelled = true; };
+  }, [tz, enabled, lang]);
+  return state;
+}
+
 const IDLE = { status: 'off', place: null, coords: null, updatedAt: null };
 
 // status: off · locating · active · denied · unavailable · timeout · unsupported · api-error

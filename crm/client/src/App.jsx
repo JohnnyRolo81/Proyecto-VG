@@ -6,6 +6,7 @@ import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
 import UserMenu from './UserMenu.jsx';
 import NavMenu from './NavMenu.jsx';
+import LocationAsk from './LocationAsk.jsx';
 import { ResetNotice } from './ResetPassword.jsx';
 import RegionsAdmin from './RegionsAdmin.jsx';
 import { RegionProvider, useRegion } from './region.jsx';
@@ -397,10 +398,12 @@ export default function App() {
     api('/auth/me').then(setUser).catch(() => setToken(null)).finally(() => setReady(true));
   }, [logout]);
 
-  // Al cambiar de pestaña se relee el usuario: así los cambios del panel de acceso se reflejan sin volver a iniciar sesión.
+  // Al cambiar de pestaña —y al iniciar sesión— se relee el usuario, los niveles y los países: así los cambios del
+  // panel de acceso y de países se reflejan sin recargar la página.
+  const userId = user?.id;
   useEffect(() => {
     if (getToken()) { api('/auth/me').then(setUser).catch(() => {}); reloadRoles(); reloadRegions(); }
-  }, [tab, reloadRoles, reloadRegions]);
+  }, [tab, userId, reloadRoles, reloadRegions]);
 
   const langButton = (
     <button className="lang-toggle" onClick={() => setLang(lang === 'es' ? 'en' : 'es')} title={t('switchLang')} aria-label={t('switchLang')}>
@@ -416,7 +419,7 @@ export default function App() {
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
     <RolesCtx.Provider value={{ roles, reload: reloadRoles }}>
-    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions} gpsAllowed={perms.can('ui.tz.gps')}>
+    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions} gpsAllowed={perms.can('ui.tz.gps')} askAllowed={perms.can('ui.tz.ask')}>
     <PermCtx.Provider value={perms}>
     <div className="app">
       <header>
@@ -435,6 +438,7 @@ export default function App() {
         <Show id="ui.header.usermenu"><UserMenu user={user} /></Show>
         <Show id="ui.header.logout"><button onClick={logout}>{t('logout')}</button></Show>
       </header>
+      <LocationAsk />
       {user.reset_notice && <ResetNotice notice={user.reset_notice} onAck={() => setUser((u) => ({ ...u, reset_notice: null }))} />}
       <main>
         {current ? <current.Page key={current.key} /> : <p className="muted">{t('noAccess')}</p>}

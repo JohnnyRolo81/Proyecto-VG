@@ -27,7 +27,8 @@ export const CATALOG = [
   ...ui('menu', ['identity', 'profile', 'timezone']),
   ...ui('profile', ['email', 'role', 'since', 'permissions']),
   // Ventana "Zona horaria" (opción del menú del usuario): lugar, hora, moneda, zona, método de detección y ciudad.
-  ...ui('tz', ['place', 'time', 'currency', 'zone', 'gps', 'city']),
+  // (gps = detección automática por GPS y su estado; ask = la pregunta "¿Dónde se encuentra ubicado?" cuando navegador y GPS no coinciden)
+  ...ui('tz', ['place', 'time', 'currency', 'zone', 'gps', 'ask', 'city']),
   ...ui('dashboard', ['contacts', 'open_deals', 'pipeline_value', 'won_value', 'pending_tasks', 'overdue_tasks', 'chart']),
   ...ui('contacts', ['search', 'col.email', 'col.phone', 'col.company']),
   ...ui('deals', ['amount', 'contact', 'stage_select']),

@@ -76,7 +76,7 @@ function TimezoneModal({ onClose }) {
   const { t } = useLang();
   const { can } = usePerm();
   const { region, deviceTz, displayTz, matched, locale, loaded, city, customCity, cityFrom, capital, setCity,
-    mode, setMode, gps, source, fallbackReason, usingGps } = useRegion();
+    gps, source, gpsAllowed, askAllowed, detection: d, reopen, clearAnswer } = useRegion();
   const now = useNow(1000);
   const [editCity, setEditCity] = useState(false);
   const [cityDraft, setCityDraft] = useState('');
@@ -86,6 +86,18 @@ function TimezoneModal({ onClose }) {
   const rate = rateText(region, locale);
   const showHero = can('ui.tz.place') || can('ui.tz.time') || can('ui.tz.currency') || can('ui.tz.zone');
   const showTiles = can('ui.tz.time') || can('ui.tz.currency') || can('ui.tz.zone');
+
+  // Estado de cada método de detección y resultado de compararlos (todo automático: el usuario solo corrige si quiere).
+  let gpsText = t('det.gps.off');
+  if (gpsAllowed) {
+    if (gps.status === 'active' && d.gpsLabel) {
+      gpsText = d.gpsLabel + (gps.updatedAt ? ` · ${t('gps.s.updated').replace('{n}', Math.max(0, Math.round((now.getTime() - gps.updatedAt) / 1000)))}` : '');
+    } else gpsText = t(`det.gps.${gps.status}`);
+  }
+  let resultKey = 'det.res.browserOnly';
+  if (d.mismatch) resultKey = d.answered ? 'det.res.answered' : 'det.res.pending';
+  else if (d.comparable) resultKey = 'det.res.match';
+  const resultText = t(resultKey).replace('{pick}', d.answered ? t(`ask.pick.${d.answered.pick}`) : '');
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -136,7 +148,7 @@ function TimezoneModal({ onClose }) {
               )}
             </div>
             <p className="muted loc-note">
-              {source === 'gps' ? t('gps.detectedByGps') : (matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}
+              {source === 'gps' ? t('det.note.gps') : source === 'manual' ? t('det.note.manual') : (matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}
             </p>
           </>
         )}
@@ -144,28 +156,21 @@ function TimezoneModal({ onClose }) {
         <Show id="ui.tz.gps">
           <div className="city-box gps-box">
             <div className="city-row">
-              <span>📡 {t('gps.title')}</span>
-              <span className="chip" style={{ '--c': source === 'gps' ? '#1f9d55' : '#6b7385' }}>{t(`gps.src.${source}`)}</span>
+              <span>🧭 {t('det.title')}</span>
+              <span className="chip" style={{ '--c': source === 'gps' ? '#1f9d55' : source === 'manual' ? '#d98a00' : '#6b7385' }}>{t(`gps.src.${source}`)}</span>
             </div>
-            <div className="segmented" role="radiogroup" aria-label={t('gps.title')}>
-              <button role="radio" aria-checked={mode === 'tz'} className={mode === 'tz' ? 'active' : ''} onClick={() => setMode('tz')}>🕐 {t('gps.tz')}</button>
-              <button role="radio" aria-checked={mode === 'gps'} className={mode === 'gps' ? 'active' : ''} onClick={() => setMode('gps')}>📡 {t('gps.gps')}</button>
-            </div>
-            {mode === 'gps' && (
-              <div className={`gps-status ${fallbackReason ? 'warn' : ''}`} role="status">
-                {fallbackReason && <>↩️ {t(`gps.s.${fallbackReason}`)}</>}
-                {!fallbackReason && gps.status === 'locating' && <>⏳ {t('gps.s.locating')}</>}
-                {!fallbackReason && gps.status === 'active' && gps.place && (
-                  <>
-                    ✅ {t('gps.s.active')}
-                    {gps.place.accuracy !== 'city' && <> · {t('gps.s.accuracyTz')}</>}
-                    {gps.updatedAt && <> · {t('gps.s.updated').replace('{n}', Math.max(0, Math.round((now.getTime() - gps.updatedAt) / 1000)))}</>}
-                    {gps.coords && <div className="muted">{t('gps.coords')}: {gps.coords.lat}, {gps.coords.lon}</div>}
-                  </>
-                )}
+            <dl className="det-list">
+              <div><dt>🧭 {t('det.browser')}</dt><dd>{d.tzLabel} <span className="muted">· {d.tz}</span></dd></div>
+              <div><dt>📡 {t('det.gps')}</dt><dd>{gpsText}</dd></div>
+              <div><dt>⚖️ {t('det.result')}</dt><dd className={d.mismatch && !d.answered ? 'det-warn' : ''}>{resultText}</dd></div>
+            </dl>
+            {askAllowed && (
+              <div className="row">
+                <button onClick={reopen}>📍 {t('det.fix')}</button>
+                {d.answered && <button onClick={clearAnswer}>↩️ {t('det.forget')}</button>}
               </div>
             )}
-            <p className="muted loc-note" style={{ margin: 0 }}>{t('gps.help')}</p>
+            <p className="muted loc-note" style={{ margin: 0 }}>{t('det.help')}</p>
           </div>
         </Show>
 
@@ -174,11 +179,11 @@ function TimezoneModal({ onClose }) {
             <div className="city-row">
               <span>🏙️ {t('loc.city')}: <strong>{city}</strong></span>
               <span className="chip" style={{ '--c': cityFrom === 'custom' ? '#d98a00' : '#1f9d55' }}>
-                {cityFrom === 'gps' ? t('gps.src.gps') : cityFrom === 'custom' ? t('loc.otherCity') : (cityFrom === 'capital' ? t('loc.capital') : t('loc.fromTz'))}
+                {cityFrom === 'gps' ? t('gps.src.gps') : cityFrom === 'manual' ? t('gps.src.manual') : cityFrom === 'custom' ? t('loc.otherCity') : (cityFrom === 'capital' ? t('loc.capital') : t('loc.fromTz'))}
               </span>
             </div>
-            {usingGps && cityFrom === 'gps' ? (
-              <p className="muted loc-note" style={{ margin: 0 }}>{t('gps.cityFromGps')}</p>
+            {cityFrom === 'gps' || cityFrom === 'manual' ? (
+              <p className="muted loc-note" style={{ margin: 0 }}>{cityFrom === 'gps' ? t('gps.cityFromGps') : t('ask.cityFromAnswer')}</p>
             ) : editCity ? (
               <form className="city-form" onSubmit={(e) => { e.preventDefault(); setCity(cityDraft); setEditCity(false); }}>
                 <input autoFocus required minLength={2} maxLength={60} value={cityDraft} placeholder={t('loc.cityPh')} onChange={(e) => setCityDraft(e.target.value)} />
@@ -187,7 +192,7 @@ function TimezoneModal({ onClose }) {
               </form>
             ) : (
               <div className="row">
-                <button onClick={() => { setCityDraft(customCity || ''); setEditCity(true); }}>{customCity ? t('loc.changeCity') : t('loc.otherCityBtn')}</button>
+                <button onClick={() => { setCityDraft(customCity ? city : ''); setEditCity(true); }}>{customCity ? t('loc.changeCity') : t('loc.otherCityBtn')}</button>
                 {customCity && <button onClick={() => setCity(null)}>{t('loc.backToCapital').replace('{capital}', capital || cityOf(displayTz))}</button>}
               </div>
             )}

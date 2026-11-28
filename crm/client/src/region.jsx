@@ -1,15 +1,17 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useLang } from './i18n.jsx';
-import { useGps } from './geo.jsx';
+import { useGps, useZoneCountry, offsetMinutes } from './geo.jsx';
 
 // País, ciudad, moneda y hora del lugar donde el usuario abre el CRM.
 //
-// DOS MÉTODOS DE DETECCIÓN (el segundo es el plan B del primero y viceversa):
-//   · Zona horaria del navegador (por defecto): sin permisos ni servicios externos → país cuya lista de zonas la contiene.
-//   · GPS en tiempo real (opcional, el usuario lo activa en su perfil): coordenadas → país y ciudad con la API propia.
-//     Si el GPS falla por cualquier motivo, se vuelve solo a la zona horaria.
-// Si ningún país coincide, se usa el predeterminado ("Resto del mundo"). La ciudad es la del GPS, si está activo; si no, la
-// que el usuario indicó a mano (solo para ese país); y si no, la capital del país. Los montos se guardan en USD.
+// DETECCIÓN AUTOMÁTICA Y TRANSPARENTE (el usuario no elige método):
+//   · NAVEGADOR: la zona horaria del navegador → país (sin permisos ni servicios externos). Siempre disponible.
+//   · GPS: si el navegador lo permite, la posición se convierte en país y ciudad con la API propia (POST /api/geo/reverse).
+//   Se COMPARAN los dos países. Si coinciden, manda el GPS (afina la ciudad). Si NO coinciden, se le pregunta al usuario
+//   "¿Dónde se encuentra ubicado?" (LocationAsk) y se recuerda la respuesta para esa combinación; mientras no responda,
+//   manda el navegador. Si el GPS no está disponible (denegado, sin soporte, API caída…), se sigue con el navegador (plan B).
+// Si ningún país configurado coincide, se usa el predeterminado ("Resto del mundo"). La ciudad es la del GPS, la que el
+// usuario indicó, o la capital del país. Los montos se guardan en USD.
 export const RegionCtx = createContext(null);
 export const useRegion = () => useContext(RegionCtx);
 
@@ -35,7 +37,7 @@ export function useNow(ms = 15000) {
   return now;
 }
 
-// ---- Presentación de hora y moneda (la usan el menú del usuario y el perfil) ----
+// ---- Presentación de hora y moneda ----
 // Hora en partes para poder darle estilo: { hm: "07:35", s: ":42", period: "a. m.", date: "sábado, 28 de noviembre" }
 export function clockParts(date, tz, locale) {
   try {
@@ -63,52 +65,88 @@ export function currencyLabel(code, locale) {
 export const rateText = (region, locale) =>
   (region.currency === 'USD' ? '' : `1 USD = ${new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(region.rate)} ${region.currency}`);
 
-const CITY_KEY = 'crm_city';
-const MODE_KEY = 'crm_geo_mode';
-const readCity = () => {
-  try { const v = JSON.parse(localStorage.getItem(CITY_KEY)); return v && v.code && v.city ? v : null; } catch { return null; }
+const CITY_KEY = 'crm_city'; // ciudad que no es la capital (solo para ese país)
+const CHOICE_KEY = 'crm_loc_choice'; // respuesta a "¿Dónde se encuentra ubicado?": { pair, pick, region?, city? }
+const SNOOZE_KEY = 'crm_loc_snooze'; // combinación que el usuario pospuso en esta sesión
+const readJson = (key, ok) => {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v && ok(v) ? v : null; } catch { return null; }
 };
-const readMode = () => {
-  try { return localStorage.getItem(MODE_KEY) === 'gps' ? 'gps' : 'tz'; } catch { return 'tz'; }
-};
-const GPS_FAILURES = ['denied', 'unavailable', 'timeout', 'unsupported', 'api-error'];
+const readSnooze = () => { try { return sessionStorage.getItem(SNOOZE_KEY); } catch { return null; } };
 
-export function RegionProvider({ regions, loaded, reload, gpsAllowed, children }) {
+export function RegionProvider({ regions, loaded, reload, gpsAllowed, askAllowed, children }) {
   const { lang } = useLang();
+  const lang2 = lang === 'en' ? 'en' : 'es';
   const tz = deviceTz();
   const def = useMemo(() => regions.find((r) => r.is_default) || FALLBACK, [regions]);
   const tzRegion = useMemo(() => resolveRegion(regions, tz), [regions, tz]);
-  const [override, setOverride] = useState(readCity); // { code, city } — ciudad que no es la capital
-  const [mode, setModeState] = useState(readMode); // 'tz' | 'gps'
+  const [override, setOverride] = useState(() => readJson(CITY_KEY, (v) => v.code && v.city));
+  const [choice, setChoice] = useState(() => readJson(CHOICE_KEY, (v) => v.pair && v.pick));
+  const [snoozed, setSnoozed] = useState(readSnooze);
+  const [forceAsk, setForceAsk] = useState(false); // "Corregir mi ubicación": abre la pregunta aunque coincidan
 
-  // GPS: solo si el nivel del usuario lo permite (elemento ui.profile.gps del control de acceso) y él lo activó.
-  const gpsEnabled = !!gpsAllowed && mode === 'gps';
-  const gps = useGps(gpsEnabled, lang === 'en' ? 'en' : 'es');
-  const gpsPlace = gpsEnabled && gps.status === 'active' ? gps.place : null;
+  // ---- 1) GPS (automático, solo si el nivel del usuario lo permite) ----
+  const gps = useGps(!!gpsAllowed, lang2);
+  const gpsPlace = gps.status === 'active' ? gps.place : null;
+  const gpsCountry = gpsPlace?.country_code ?? null;
 
-  // País según el GPS: por código de país si lo hay; si solo hay zona horaria (lejos de una ciudad), por esa zona.
-  let gpsRegion = null;
-  if (gpsPlace?.country_code) gpsRegion = regions.find((r) => !r.is_default && r.code === gpsPlace.country_code) || def;
-  else if (gpsPlace?.timezone) gpsRegion = resolveRegion(regions, gpsPlace.timezone);
-  const usingGps = !!gpsRegion;
+  // ---- 2) País del navegador: el configurado para su zona, o el que dice la API para zonas no configuradas ----
+  const zone = useZoneCountry(tz, !!gpsPlace, lang2);
+  const tzCountry = tzRegion.is_default ? zone.code : tzRegion.code;
 
-  const region = usingGps ? gpsRegion : tzRegion;
-  // Si el país está configurado, su zona horaria manda; si no, la de las coordenadas (GPS) o la del dispositivo.
-  const displayTz = region.timezone || (usingGps ? gpsPlace.timezone : null) || tz;
-
-  const gpsCity = usingGps && gpsPlace.accuracy === 'city' ? gpsPlace.city : null;
-  // La ciudad indicada a mano solo vale para el país donde se indicó y mientras no mande el GPS.
-  const customCity = !gpsCity && override && override.code === region.code ? override.city : null;
-  const city = gpsCity || customCity || region.capital || cityOf(displayTz);
-  const cityFrom = gpsCity ? 'gps' : customCity ? 'custom' : region.capital ? 'capital' : 'timezone';
-
-  const source = usingGps ? 'gps' : (tzRegion.is_default ? 'default' : 'timezone');
-  // Por qué se está usando el plan B aunque el usuario eligió GPS (null si no hay fallo).
-  let fallbackReason = null;
-  if (gpsEnabled && !usingGps) {
-    if (GPS_FAILURES.includes(gps.status)) fallbackReason = gps.status;
-    else if (gps.status === 'active') fallbackReason = 'no-data';
+  // ---- 3) Comparación navegador ↔ GPS ----
+  let comparable = false;
+  let mismatch = false;
+  if (gpsPlace) {
+    if (tzCountry && gpsCountry) { comparable = true; mismatch = tzCountry !== gpsCountry; }
+    else if (zone.status !== 'loading' && zone.status !== 'idle') {
+      // Plan B: si falta el país de alguno de los dos, se comparan las zonas por su desfase actual con UTC.
+      const a = offsetMinutes(tz);
+      const b = offsetMinutes(gpsPlace.timezone);
+      comparable = a !== null && b !== null;
+      mismatch = comparable && a !== b;
+    }
   }
+  const pair = `${tzCountry || tz}>${gpsCountry || gpsPlace?.timezone || '-'}`; // identifica la discrepancia concreta
+  const answered = choice && choice.pair === pair ? choice : null; // respuesta ya dada para esta misma combinación
+
+  // Qué manda: respuesta del usuario (si hay discrepancia, o si corrigió a mano) > GPS si coincide > navegador.
+  let pick = 'tz';
+  if (answered && (mismatch || answered.pick === 'manual')) pick = answered.pick;
+  else if (gpsPlace && comparable && !mismatch) pick = 'gps';
+
+  const needsAnswer = !!askAllowed && mismatch && !answered && snoozed !== pair;
+  const asking = !!askAllowed && (needsAnswer || forceAsk);
+
+  // ---- 4) Lugar efectivo ----
+  let region = tzRegion;
+  let displayTz;
+  let city;
+  let cityFrom;
+  if (pick === 'gps') {
+    region = gpsCountry ? (regions.find((r) => !r.is_default && r.code === gpsCountry) || def) : resolveRegion(regions, gpsPlace.timezone);
+    // Si el país está configurado, su zona horaria manda; si no, la de las coordenadas del GPS.
+    displayTz = region.timezone || gpsPlace.timezone || tz;
+    const gpsCity = gpsPlace.accuracy === 'city' ? gpsPlace.city : null;
+    city = gpsCity || region.capital || (displayTz ? cityOf(displayTz) : '');
+    cityFrom = gpsCity ? 'gps' : region.capital ? 'capital' : 'timezone';
+  } else if (pick === 'manual') {
+    region = regions.find((r) => r.code === answered.region) || def;
+    displayTz = region.timezone || tz;
+    city = answered.city || region.capital || cityOf(displayTz);
+    cityFrom = 'manual';
+  } else {
+    displayTz = region.timezone || tz;
+    const custom = override && override.code === region.code ? override.city : null; // "estoy en otra ciudad"
+    city = custom || region.capital || cityOf(displayTz);
+    cityFrom = custom ? 'custom' : region.capital ? 'capital' : 'timezone';
+  }
+  const source = pick === 'gps' ? 'gps' : pick === 'manual' ? 'manual' : (tzRegion.is_default ? 'default' : 'timezone');
+
+  // Textos de las dos candidatas para la pregunta y el panel de estado.
+  const tzLabel = !tzRegion.is_default
+    ? [tzRegion.capital, tzRegion.name].filter(Boolean).join(', ')
+    : [cityOf(tz), zone.name].filter(Boolean).join(', ');
+  const gpsLabel = gpsPlace ? (gpsPlace.city ? `${gpsPlace.city}, ${gpsPlace.country}` : gpsPlace.timezone) : null;
 
   const value = useMemo(() => {
     const es = lang !== 'en';
@@ -126,16 +164,33 @@ export function RegionProvider({ regions, loaded, reload, gpsAllowed, children }
       try { if (next) localStorage.setItem(CITY_KEY, JSON.stringify(next)); else localStorage.removeItem(CITY_KEY); } catch { /* sin almacenamiento */ }
       setOverride(next);
     };
-    const setMode = (m) => {
-      try { localStorage.setItem(MODE_KEY, m); } catch { /* sin almacenamiento */ }
-      setModeState(m);
+    // Guarda la respuesta del usuario a "¿Dónde se encuentra ubicado?" para esta combinación navegador/GPS.
+    const answer = (chosen, extra = {}) => {
+      const c = { pair, pick: chosen, ...extra };
+      try { localStorage.setItem(CHOICE_KEY, JSON.stringify(c)); } catch { /* sin almacenamiento */ }
+      setChoice(c);
+      setForceAsk(false);
+    };
+    const clearAnswer = () => {
+      try { localStorage.removeItem(CHOICE_KEY); } catch { /* sin almacenamiento */ }
+      setChoice(null);
+    };
+    // "Decidir después": no vuelve a preguntar esta combinación durante la sesión; manda el navegador.
+    const snooze = () => {
+      try { sessionStorage.setItem(SNOOZE_KEY, pair); } catch { /* sin almacenamiento */ }
+      setSnoozed(pair);
+      setForceAsk(false);
     };
     return {
       region, loaded, deviceTz: tz, displayTz, locale, reload,
       matched: !region.is_default,
-      city, customCity: !!customCity, cityFrom, capital: region.capital, setCity,
+      city, customCity: cityFrom === 'custom', cityFrom, capital: region.capital, setCity,
       place: `${region.name} · ${city}`,
-      mode, setMode, gps, gpsAllowed: !!gpsAllowed, usingGps, source, fallbackReason,
+      source, pick, gps, gpsAllowed: !!gpsAllowed, askAllowed: !!askAllowed,
+      // Detección: lo que dice cada método y el resultado de compararlos.
+      detection: { tz, tzCountry, tzRegion, tzLabel, gpsLabel, gpsPlace, comparable, mismatch, answered, zoneStatus: zone.status },
+      needsAnswer, asking, answer, clearAnswer, snooze, reopen: () => setForceAsk(true),
+      regions,
       // Hasta que llegan los países no se sabe la moneda: se muestra "…" en lugar de un valor en USD que luego cambiaría.
       money: (usd) => (loaded ? fmt.format((Number(usd) || 0) * rate) : '…'), // USD guardado → texto en la moneda local
       toLocal: (usd) => (Number(usd) || 0) * rate, // USD guardado → número en la moneda local
@@ -143,7 +198,8 @@ export function RegionProvider({ regions, loaded, reload, gpsAllowed, children }
       // Hora en la zona del país (por defecto HH:MM). Con opts se usan solo esas opciones (p. ej. fecha completa).
       timeIn: (date, opts) => new Intl.DateTimeFormat(locale, { timeZone: displayTz, ...(opts || { hour: '2-digit', minute: '2-digit' }) }).format(date),
     };
-  }, [region, tz, displayTz, lang, reload, loaded, city, customCity, cityFrom, mode, gps, gpsAllowed, usingGps, source, fallbackReason]);
+  }, [region, tz, displayTz, lang, reload, loaded, city, cityFrom, source, pick, gps, gpsAllowed, askAllowed, tzCountry, tzRegion, tzLabel,
+    gpsLabel, gpsPlace, comparable, mismatch, answered, zone.status, needsAnswer, asking, pair, regions]);
 
   return <RegionCtx.Provider value={value}>{children}</RegionCtx.Provider>;
 }

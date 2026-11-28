@@ -14,9 +14,15 @@ o dejar la pantalla en blanco. Al añadir una función nueva:
    (incluida la limpieza de efectos). `ErrorBoundary` es la última red, no la primera.
 4. Prueba el fallo, no solo el camino feliz.
 
-Planes B existentes: ubicación (GPS → zona horaria → "Resto del mundo"), geocodificación (ciudad cercana → zona
-horaria de las coordenadas → ninguna), carga de países (reintento + no mostrar valores equivocados), lecturas de la
-API (reintento) y errores inesperados de la interfaz (`ErrorBoundary`).
+Planes B existentes: ubicación (navegador y GPS se comparan; si el GPS falla manda el navegador, y si ningún país
+coincide, "Resto del mundo"), país de una zona horaria (API → comparar por desfase con UTC), geocodificación (ciudad
+cercana → zona horaria de las coordenadas → ninguna), carga de países (reintento + no mostrar valores equivocados),
+lecturas de la API (reintento) y errores inesperados de la interfaz (`ErrorBoundary`).
+
+## Regla de transparencia
+
+Lo que el sistema puede resolver solo no se le pide al usuario: la detección de ubicación es automática y solo se
+le pregunta cuando dos fuentes se contradicen («¿Dónde se encuentra ubicado?»), recordando la respuesta.
 
 ## Regla de control de acceso (obligatoria)
 

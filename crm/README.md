@@ -22,21 +22,31 @@ después solo un admin puede crear y gestionar usuarios (pestaña "usuarios").
 ## Ubicación, hora y moneda
 
 En el **menú del usuario** (arriba a la derecha) están las opciones **Ver perfil** y **Zona horaria**. La ventana
-**Zona horaria** muestra el **lugar** (ciudad y país), el **reloj en vivo**, la **moneda** con su tasa y la zona horaria con
-su diferencia UTC, y desde ahí se elige el método de detección y la ciudad. La barra superior queda despejada: menú,
-idioma, modo nocturno, usuario y Salir. Cada parte es un elemento del control de acceso (`ui.menu.timezone` para la
-opción y `ui.tz.place`, `ui.tz.time`, `ui.tz.currency`, `ui.tz.zone`, `ui.tz.gps`, `ui.tz.city` para el contenido).
-La detección usa la **zona horaria del navegador**
-(sin servicios externos ni permisos): el país cuya lista de zonas la contenga; si ninguno, "Resto del mundo".
-Es aproximada (no distingue la ciudad exacta ni una VPN).
+**Zona horaria** muestra el **lugar** (ciudad y país), el **reloj en vivo**, la **moneda** con su tasa, la zona horaria con
+su diferencia UTC, el estado de la detección y la ciudad. La barra superior queda despejada: menú, idioma, modo nocturno,
+usuario y Salir. Cada parte es un elemento del control de acceso (`ui.menu.timezone` para la opción y `ui.tz.place`,
+`ui.tz.time`, `ui.tz.currency`, `ui.tz.zone`, `ui.tz.gps`, `ui.tz.ask`, `ui.tz.city` para el contenido).
 
-- **Dos métodos de detección** (cada uno es el plan B del otro), elegibles en Menú del usuario → Zona horaria → *Método de detección*:
-  1. **Zona horaria** (por defecto): automática, sin permisos.
-  2. **GPS en tiempo real** (opcional): pide permiso al navegador, detecta el país y la **ciudad** y se actualiza al
-     moverse más de 1 km (como máximo una consulta cada 10 s, y una cada 5 min aunque no te muevas).
-  Si el GPS falla (permiso denegado, sin GPS, tiempo agotado, API caída, sin datos) se vuelve solo a la zona horaria y el
-  aviso lo explica. Un punto verde en el avatar indica que el GPS está activo, y la ventana muestra 📡 (GPS) o 🕐 (zona horaria). El elemento
-  `ui.tz.gps` del control de acceso permite desactivar el GPS para un nivel (entonces ni se arranca).
+**La detección es automática y transparente: el usuario no elige ningún método.** Se usan dos fuentes a la vez y se comparan:
+
+1. **Navegador**: la zona horaria que informa el navegador → país (sin permisos ni servicios externos). Siempre disponible.
+2. **GPS** (si el navegador lo permite): la posición se convierte en país y **ciudad** con la API propia y se actualiza al
+   moverse más de 1 km (como máximo una consulta cada 10 s, y una cada 5 min aunque no te muevas). El navegador pide el
+   permiso de ubicación una vez; si se deniega, no se vuelve a pedir y se sigue solo con el navegador.
+
+**Comparación y pregunta:** si el país del navegador y el del GPS **coinciden**, manda el GPS (afina la ciudad) y no se
+pregunta nada. Si **no coinciden**, aparece **«¿Dónde se encuentra ubicado?»** con tres opciones: *Según el GPS*, *Según el
+navegador* u *otro lugar* (país + ciudad). La respuesta se recuerda en ese navegador para esa combinación concreta y solo
+se vuelve a preguntar si cambia la discrepancia (p. ej. viaja a otro país). «Decidir después» pospone la pregunta durante
+la sesión y mientras tanto manda el navegador. «Corregir mi ubicación» (en la ventana) abre la pregunta cuando se quiera.
+El país de una zona horaria no configurada se averigua con `POST /api/geo/zone`; si esa consulta falla, se comparan las
+zonas por su desfase con UTC (límite: dos países con el mismo desfase no se distinguen en ese caso de respaldo).
+
+**Plan B:** GPS denegado, sin soporte, tiempo agotado, API caída o sin datos → se sigue con el navegador sin preguntar nada
+y la ventana lo explica. Un punto verde en el avatar indica que manda el GPS. `ui.tz.gps` desactiva el GPS para un nivel
+(entonces ni se arranca) y `ui.tz.ask` desactiva la pregunta (entonces manda siempre el navegador).
+- **API de zona:** `POST /api/geo/zone` con `{ "tz": "America/Bogota", "lang": "es" }` → `{ timezone, country_code, country }`
+  (el país de una zona horaria IANA, por el país de la mayoría de sus ciudades; admite alias antiguos como `Asia/Calcutta`).
 - **API de geoposición:** `POST /api/geo/reverse` con `{ "lat": 4.71, "lon": -74.07, "lang": "es" }` (requiere sesión; POST
   para que las coordenadas no viajen en la URL) → `{ country_code, country, city, distance_km, timezone, accuracy, source }`.
   Es **100 % offline** (paquetes `all-the-cities` y `tz-lookup`): las coordenadas no salen del servidor, no se envían a

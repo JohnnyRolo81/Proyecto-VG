@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import db from './db.js';
 import { CATALOG } from './catalog.js';
-import { reverse as reverseGeo, validCoords, warmUp as warmUpGeo } from './geo.js';
+import { reverse as reverseGeo, validCoords, validZone, zoneCountry as zoneCountryOf, warmUp as warmUpGeo } from './geo.js';
 
 const PORT = process.env.PORT || 4000;
 // Define JWT_SECRET en producción; en desarrollo se genera uno por arranque.
@@ -550,6 +550,19 @@ app.post('/api/geo/reverse', auth, wrap((req, res) => {
   const { lat, lon, lang } = req.body;
   if (!validCoords(lat, lon)) return res.status(400).json({ error: 'Coordenadas inválidas: lat entre -90 y 90, lon entre -180 y 180' });
   res.json(reverseGeo(lat, lon, lang));
+}));
+
+// País de una zona horaria (la que informa el navegador): permite comparar "dónde dice estar el navegador" con "dónde
+// está según el GPS". Comparte el límite de consultas de la geoposición.
+app.post('/api/geo/zone', auth, wrap((req, res) => {
+  const now = Date.now();
+  const hits = (geoHits.get(req.user.id) || []).filter((t) => now - t < GEO_WINDOW_MS);
+  if (hits.length >= GEO_LIMIT) return res.status(429).json({ error: 'Demasiadas consultas de ubicación. Espera unos minutos.' });
+  hits.push(now);
+  geoHits.set(req.user.id, hits);
+  const { tz, lang } = req.body;
+  if (!validZone(tz)) return res.status(400).json({ error: 'Zona horaria inválida' });
+  res.json({ timezone: tz, ...zoneCountryOf(tz, lang) });
 }));
 
 // ---------- Dashboard ----------

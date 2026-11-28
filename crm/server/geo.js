@@ -16,17 +16,25 @@ const RAD = Math.PI / 180;
 const SKIP_FEATURES = new Set(['PPLX', 'PPLQ', 'PPLW', 'PPLH', 'PPLCH']);
 
 let grid = null; // índice por celdas de 1°×1°: "lat,lon" → ciudades
+let zoneVotes = null; // zona horaria → { PAÍS: nº de ciudades en esa zona }: sirve para saber a qué país pertenece una zona
 
 function load() {
   if (grid) return grid;
   const all = require('all-the-cities'); // ~135 000 ciudades; se filtran y se libera el resto
   grid = new Map();
+  zoneVotes = new Map();
   for (const c of all) {
     if (c.population < MIN_POP || SKIP_FEATURES.has(c.featureCode)) continue;
     const [lon, lat] = c.loc.coordinates;
     const key = `${Math.floor(lat)},${Math.floor(lon)}`;
     const entry = { name: c.name, country: c.country, lat, lon, pop: c.population };
     if (grid.has(key)) grid.get(key).push(entry); else grid.set(key, [entry]);
+    const zone = timezoneOf(lat, lon);
+    if (zone) {
+      const votes = zoneVotes.get(zone) || new Map();
+      votes.set(c.country, (votes.get(c.country) || 0) + 1);
+      zoneVotes.set(zone, votes);
+    }
   }
   delete require.cache[require.resolve('all-the-cities')];
   return grid;
@@ -70,6 +78,33 @@ function timezoneOf(lat, lon) {
 
 const countryName = (code, lang) => {
   try { return new Intl.DisplayNames([lang === 'en' ? 'en' : 'es'], { type: 'region' }).of(code) || code; } catch { return code; }
+};
+
+// País al que pertenece una zona horaria IANA (p. ej. "America/Bogota" → CO), por el país de la mayoría de las ciudades
+// que caen en esa zona. Sirve para comparar el país del navegador con el del GPS. Zonas sin ciudades (Etc/GMT+3…) → null.
+// Nombres antiguos de zonas que algunos navegadores todavía informan y que tz-lookup ya no usa.
+const ZONE_ALIASES = {
+  'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Dacca': 'Asia/Dhaka', 'America/Buenos_Aires': 'America/Argentina/Buenos_Aires', 'America/Godthab': 'America/Nuuk',
+  'Atlantic/Faeroe': 'Atlantic/Faroe', 'Pacific/Truk': 'Pacific/Chuuk', 'Pacific/Ponape': 'Pacific/Pohnpei', 'Asia/Thimbu': 'Asia/Thimphu',
+};
+
+export function zoneCountry(tz, lang = 'es') {
+  load();
+  const winner = (zone) => {
+    const votes = zoneVotes.get(zone);
+    return votes ? [...votes.entries()].sort((a, b) => b[1] - a[1])[0][0] : null;
+  };
+  let code = winner(tz) || winner(ZONE_ALIASES[tz]);
+  if (!code) { // último intento: el nombre canónico que resuelve el motor de fechas
+    try { code = winner(new Intl.DateTimeFormat('en', { timeZone: tz }).resolvedOptions().timeZone); } catch { code = null; }
+  }
+  return code ? { country_code: code, country: countryName(code, lang) } : { country_code: null, country: null };
+}
+
+export const validZone = (tz) => {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; }
 };
 
 // Carga el índice al arrancar (en segundo plano) para que la primera consulta de un usuario no espere ~300 ms.

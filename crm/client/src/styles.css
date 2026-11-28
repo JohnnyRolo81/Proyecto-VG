@@ -152,9 +152,25 @@ header { position:relative; }
 /* ---- Lugar, hora y moneda + pantalla de países ---- */
 .loc-note { margin:0 0 16px; font-size:.82em; }
 .city-box { margin:0 0 18px; padding:12px 14px; border:1px solid var(--border); border-radius:10px; display:grid; gap:10px; }
-.gps-box .segmented { margin:0; justify-self:start; }
-.gps-status { padding:8px 10px; border-radius:8px; font-size:.88em; background:color-mix(in srgb, #1f9d55 10%, transparent); border:1px solid color-mix(in srgb, #1f9d55 28%, transparent); }
-.gps-status.warn { background:color-mix(in srgb, #d98a00 12%, transparent); border-color:color-mix(in srgb, #d98a00 35%, transparent); }
+.det-list { margin:0; display:grid; gap:6px; }
+.det-list > div { display:grid; grid-template-columns:130px 1fr; gap:10px; align-items:baseline; font-size:.9em; }
+.det-list dt { color:var(--muted); font-weight:600; }
+.det-list dd { margin:0; overflow-wrap:anywhere; }
+.det-warn { color:#d98a00; font-weight:600; }
+@media (max-width:480px) { .det-list > div { grid-template-columns:1fr; gap:0; } }
+
+/* Pregunta "¿Dónde se encuentra ubicado?" */
+.ask { width:min(520px, 100%); }
+.ask-options { display:grid; gap:10px; margin:14px 0; }
+.ask-opt { display:flex; align-items:center; gap:14px; width:100%; padding:14px; text-align:left; border-radius:14px; border:1px solid var(--border); }
+.ask-opt:hover, .ask-opt:focus-visible { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); outline:none; }
+.ask-ico { font-size:1.6em; width:40px; text-align:center; flex:none; }
+.ask-txt { display:grid; gap:2px; min-width:0; }
+.ask-txt small { color:var(--muted); font-size:.8em; }
+.ask-txt strong { font-size:1.05em; overflow-wrap:anywhere; }
+.ask-other { display:grid; gap:10px; padding:14px; border:1px solid var(--accent); border-radius:14px; }
+.ask-foot { font-size:.82em; margin:0 0 12px; }
+.ask-later { font-size:.82em; }
 .city-row { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 .city-form { display:flex; gap:8px; flex-wrap:wrap; }
 .city-form input { flex:1; min-width:160px; }
