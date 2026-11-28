@@ -5,6 +5,7 @@ import { PermCtx, RolesCtx, usePerm, Show, useRoles, useRoleName } from './perm.
 import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
 import UserMenu from './UserMenu.jsx';
+import NavMenu from './NavMenu.jsx';
 import { ResetNotice } from './ResetPassword.jsx';
 import RegionsAdmin from './RegionsAdmin.jsx';
 import { RegionProvider, useRegion, useNow, cityOf } from './region.jsx';
@@ -426,7 +427,8 @@ export default function App() {
     <div className="app">
       <header>
         <strong>{t('appName')}</strong>
-        <nav>{visible.map((x) => <button key={x.key} className={x.key === current?.key ? 'active' : ''} onClick={() => setTab(x.key)}>{t(`tab.${x.key}`)}</button>)}</nav>
+        <Show id="ui.header.menu"><NavMenu items={visible} current={current} onSelect={setTab} /></Show>
+        <span className="header-spacer" />
         <LocationBar />
         <Show id="ui.header.language">{langButton}</Show>
         <Show id="ui.header.theme">

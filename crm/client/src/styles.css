@@ -134,11 +134,14 @@ button.danger { color:var(--danger); }
 .login .card { width:320px; display:grid; gap:10px; }
 .login h1 { margin:0; }
 header { flex-wrap:wrap; display:flex; gap:16px; align-items:center; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--border); }
-header nav { display:flex; gap:6px; flex:1; }
-header nav { flex-wrap:wrap; }
-header nav button { border:0; white-space:nowrap; }
-header nav button::first-letter { text-transform:uppercase; }
-header nav button.active { background:var(--accent); color:#fff; }
+.header-spacer { flex:1; }
+.nav-menu { position:relative; }
+.nav-trigger { padding:6px 12px; border-radius:10px; gap:10px; }
+.nav-pop { left:0; right:auto; min-width:260px; }
+.nav-pop [role="menuitem"] { display:flex; align-items:center; gap:10px; text-transform:none; }
+.nav-pop [role="menuitem"]::first-letter { text-transform:uppercase; }
+.nav-pop [role="menuitem"].active { background:var(--accent); color:#fff; }
+.nav-ico { width:22px; text-align:center; }
 main { max-width:1100px; margin:24px auto; padding:0 24px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
 .tile { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; display:grid; gap:4px; }
