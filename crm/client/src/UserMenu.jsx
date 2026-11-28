@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLang } from './i18n.jsx';
+import Fit from './fit.jsx';
 import { Show, usePerm, useRoleName, roleColor } from './perm.jsx';
 import { useRegion, useNow, cityOf, clockParts, offsetOf, currencyLabel, rateText } from './region.jsx';
 
@@ -126,22 +127,22 @@ function TimezoneModal({ onClose }) {
                   <Show id="ui.tz.time">
                     <div className="loc-tile loc-tile-time">
                       <span className="loc-tile-k">{t('loc.time')}</span>
-                      <strong className="loc-tile-v">{clock.hm}<span className="loc-s">{clock.s}</span> <span className="loc-ap">{clock.period}</span></strong>
-                      <small>{clock.date}</small>
+                      <Fit as="strong" className="loc-tile-v">{clock.hm}<span className="loc-s">{clock.s}</span> <span className="loc-ap">{clock.period}</span></Fit>
+                      <Fit as="small">{clock.date}</Fit>
                     </div>
                   </Show>
                   <Show id="ui.tz.currency">
                     <div className="loc-tile">
                       <span className="loc-tile-k">{t('loc.currency')}</span>
-                      <strong className="loc-tile-v">{region.currency}</strong>
-                      <small>{currencyLabel(region.currency, locale)}{rate && ` · ${rate}`}</small>
+                      <Fit as="strong" className="loc-tile-v">{region.currency}</Fit>
+                      <Fit as="small">{`${currencyLabel(region.currency, locale)}${rate ? ` · ${rate}` : ''}`}</Fit>
                     </div>
                   </Show>
                   <Show id="ui.tz.zone">
                     <div className="loc-tile">
                       <span className="loc-tile-k">{t('loc.tz')}</span>
-                      <strong className="loc-tile-v loc-tz">{displayTz}</strong>
-                      <small>{offsetOf(now, displayTz, locale)}</small>
+                      <Fit as="strong" className="loc-tile-v loc-tz">{displayTz}</Fit>
+                      <Fit as="small">{offsetOf(now, displayTz, locale)}</Fit>
                     </div>
                   </Show>
                 </div>

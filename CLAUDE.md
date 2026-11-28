@@ -19,6 +19,13 @@ coincide, "Resto del mundo"), país de una zona horaria (API → comparar por de
 cercana → zona horaria de las coordenadas → ninguna), carga de países (reintento + no mostrar valores equivocados),
 lecturas de la API (reintento) y errores inesperados de la interfaz (`ErrorBoundary`).
 
+## Regla de texto autoajustable
+
+Ninguna cifra ni texto con información puede salirse de su contenedor (en COP los montos pasan del millón).
+Los valores de tarjetas, filas y paneles se dibujan con `<Fit>` (`crm/client/src/fit.jsx`): reduce la letra hasta
+que cabe (mínimo 9 px) y, si aun así no cabe o el navegador no puede medir, lo corta con «…» y deja el texto
+completo en el tooltip. Al crear un contenedor con datos, usa `<Fit>` en vez de `<span>`/`<strong>` directos.
+
 ## Regla de transparencia
 
 Lo que el sistema puede resolver solo no se le pide al usuario: la detección de ubicación es automática y solo se

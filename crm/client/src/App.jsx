@@ -6,6 +6,7 @@ import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
 import UserMenu from './UserMenu.jsx';
 import NavMenu from './NavMenu.jsx';
+import Fit from './fit.jsx';
 import LocationAsk from './LocationAsk.jsx';
 import { ResetNotice } from './ResetPassword.jsx';
 import RegionsAdmin from './RegionsAdmin.jsx';
@@ -74,7 +75,7 @@ function Dashboard() {
   return (
     <>
       <div className="tiles">
-        {tiles.map(([id, l, v]) => <Show key={id} id={id}><div className="tile"><span>{l}</span><strong>{v}</strong></div></Show>)}
+        {tiles.map(([id, l, v]) => <Show key={id} id={id}><div className="tile"><Fit>{l}</Fit><Fit as="strong">{v}</Fit></div></Show>)}
       </div>
       <Show id="ui.dashboard.chart">
       <div className="card">
@@ -85,7 +86,7 @@ function Dashboard() {
             <div className="bar-row" key={st}>
               <span className="bar-label">{t(`stage.${st}`)}</span>
               <div className="bar"><div style={{ width: `${(row.count / max) * 100}%` }} /></div>
-              <span className="muted">{row.count} · {money(row.total)}</span>
+              <Fit className="muted">{`${row.count} · ${money(row.total)}`}</Fit>
             </div>
           );
         })}
@@ -222,7 +223,7 @@ function Pipeline() {
               <div className="deal" key={d.id}>
                 <strong>{d.title}</strong>
                 <Show id="ui.deals.contact"><div className="muted">{d.contact_name || t('noContact')}</div></Show>
-                <Show id="ui.deals.amount"><div>{money(d.amount)}</div></Show>
+                <Show id="ui.deals.amount"><Fit as="div">{money(d.amount)}</Fit></Show>
                 <Show id="ui.deals.stage_select">
                   <select value={d.stage} disabled={!can('deals.edit')} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
                 </Show>
