@@ -94,6 +94,23 @@ button:disabled { opacity:.5; cursor:default; }
 .profile-sub { margin:0 0 10px; }
 .perm-group { margin-bottom:12px; }
 .perm-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+/* ---- Resetear contraseña (asistente de dos pasos) y aviso al usuario ---- */
+.stepper { display:flex; gap:8px; list-style:none; padding:0; margin:0 0 16px; }
+.stepper li { flex:1; display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; color:var(--muted); font-size:.85em; font-weight:600; }
+.stepper li span { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; background:var(--border); color:var(--text); font-size:.85em; flex:none; }
+.stepper li.current { border-color:var(--accent); color:var(--text); }
+.stepper li.current span { background:var(--accent); color:#fff; }
+.stepper li.done span { background:#1f9d55; color:#fff; }
+.rp-target { display:flex; align-items:center; gap:12px; padding:10px 12px; margin-bottom:14px; border:1px solid var(--border); border-radius:10px; background:color-mix(in srgb, var(--card) 94%, var(--text) 6%); }
+.check-row { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+.check-row input { margin-top:3px; accent-color:var(--accent); }
+.field { display:grid; gap:4px; }
+.radio-group { border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:grid; gap:8px; margin:0; }
+.rp-ok { font-size:1.1em; }
+.rp-secret { display:grid; gap:6px; padding:12px; border:1px dashed var(--accent); border-radius:10px; background:color-mix(in srgb, var(--accent) 7%, transparent); }
+.rp-secret-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.rp-secret code { font-size:1.25em; font-weight:700; letter-spacing:.04em; user-select:all; word-break:break-all; }
+.notice-warn { padding:10px 12px; border-radius:10px; background:color-mix(in srgb, #d98a00 14%, transparent); border:1px solid color-mix(in srgb, #d98a00 35%, transparent); }
 .floating { position:fixed; top:12px; right:16px; }
 * { box-sizing: border-box; }
 body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }

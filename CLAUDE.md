@@ -22,4 +22,6 @@ Notas:
   validan en el servidor; `Show` solo controla lo visual.
 - Las pantallas exclusivas del admin (Usuarios, Control de acceso) están protegidas por permisos bloqueados
   en vez de elementos sueltos. El login no tiene rol todavía, así que sus elementos no se controlan.
+- Excepción: los avisos de seguridad obligatorios (p. ej. el aviso de "tu contraseña fue restablecida") no son
+  controlables, porque ocultarlos anularía su propósito.
 - Al añadir un elemento al catálogo, el servidor lo crea visible para todos los niveles al arrancar.

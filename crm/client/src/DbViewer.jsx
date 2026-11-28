@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useLang } from './i18n.jsx';
-import { Show, useRoleName, roleColor } from './perm.jsx';
+import { Show, usePerm, useRoleName, roleColor } from './perm.jsx';
+import ResetPassword from './ResetPassword.jsx';
 
 const PAGE = 25;
-const ICONS = { users: '👤', contacts: '📇', deals: '💼', tasks: '✅' };
+const ICONS = { users: '👤', contacts: '📇', deals: '💼', tasks: '✅', password_resets: '🔑' };
 const STAGE_COLOR = { nuevo: '#3b6ef5', contactado: '#d98a00', propuesta: '#8b5cf6', ganado: '#1f9d55', perdido: '#d64545' };
 const NUMERIC = new Set(['id', 'amount']);
 
@@ -19,7 +20,10 @@ function Chip({ color, children }) {
 export default function DbViewer() {
   const { t, lang } = useLang();
   const roleName = useRoleName();
+  const { can, userId } = usePerm();
   const locale = lang === 'en' ? 'en-US' : 'es-MX';
+  const [resetFor, setResetFor] = useState(null); // usuario al que se le restablece la contraseña
+  const [reloadKey, setReloadKey] = useState(0);
   const [tables, setTables] = useState([]);
   const [current, setCurrent] = useState('contacts');
   const [offset, setOffset] = useState(0);
@@ -28,7 +32,7 @@ export default function DbViewer() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => { api('/db').then(setTables).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { api('/db').then(setTables).catch((e) => setError(e.message)); }, [reloadKey]);
   useEffect(() => {
     const id = setTimeout(() => { setDebouncedQ(q); setOffset(0); }, 250);
     return () => clearTimeout(id);
@@ -40,17 +44,22 @@ export default function DbViewer() {
       .then((d) => { if (!stale) setData(d); })
       .catch((e) => { if (!stale) setError(e.message); });
     return () => { stale = true; };
-  }, [current, offset, debouncedQ]);
+  }, [current, offset, debouncedQ, reloadKey]);
 
   const pick = (name) => { setCurrent(name); setOffset(0); setData(null); setQ(''); setDebouncedQ(''); };
   const fmtDate = (s, withTime) => parseDate(s).toLocaleString(locale, withTime
     ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
   const today = new Date().toISOString().slice(0, 10);
+  // La columna "Resetear contraseña" solo existe en la tabla de usuarios y solo para quien puede editar usuarios (admin).
+  const showReset = current === 'users' && can('users.edit');
 
   function renderCell(col, row) {
     const v = row[col];
+    if (col === 'acknowledged_at' && !v) return <Chip color="#d98a00">○ {t('ack.pending')}</Chip>;
     if (v === null || v === undefined || v === '') return <span className="dim">—</span>;
     switch (col) {
+      case 'method': return <Chip color="#6b7385">{t(`method.${v}`)}</Chip>;
+      case 'acknowledged_at': return <span className="dim">{fmtDate(v, true)}</span>;
       case 'id': return <span className="mono dim">#{v}</span>;
       case 'name':
         return <span className="who"><span className="avatar">{initials(v)}</span><strong>{v}</strong></span>;
@@ -101,12 +110,23 @@ export default function DbViewer() {
             <div className="db-scroll">
               <table className="db-table">
                 <thead>
-                  <tr>{data.columns.map((c) => <th key={c} className={NUMERIC.has(c) ? 'num' : ''}>{t(`col.${c}`)}</th>)}</tr>
+                  <tr>
+                    {data.columns.map((c) => <th key={c} className={NUMERIC.has(c) ? 'num' : ''}>{t(`col.${c}`)}</th>)}
+                    {showReset && <Show id="ui.db.col.reset_password"><th>{t('col.reset_password')}</th></Show>}
+                  </tr>
                 </thead>
                 <tbody>
                   {data.rows.map((r) => (
                     <tr key={r.id}>
                       {data.columns.map((c) => <td key={c} className={NUMERIC.has(c) ? 'num' : ''}>{renderCell(c, r)}</td>)}
+                      {showReset && (
+                        <Show id="ui.db.col.reset_password">
+                          <td>
+                            <button disabled={r.id === userId} title={r.id === userId ? t('resetSelfTip') : t('resetBtn')}
+                              onClick={() => setResetFor(r)}>🔑 {t('resetBtn')}</button>
+                          </td>
+                        </Show>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -127,6 +147,7 @@ export default function DbViewer() {
           </>
         )}
       </div>
+      {resetFor && <ResetPassword target={resetFor} onClose={() => setResetFor(null)} onDone={() => setReloadKey((k) => k + 1)} />}
     </div>
   );
 }

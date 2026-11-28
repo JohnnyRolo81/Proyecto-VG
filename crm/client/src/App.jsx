@@ -5,6 +5,7 @@ import { PermCtx, RolesCtx, usePerm, Show, useRoles, useRoleName } from './perm.
 import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
 import UserMenu from './UserMenu.jsx';
+import { ResetNotice } from './ResetPassword.jsx';
 
 // REGLA: cada elemento de la interfaz va en <Show id="ui.…"> y se registra en server/catalog.js (ver perm.jsx).
 
@@ -419,6 +420,7 @@ export default function App() {
         <Show id="ui.header.usermenu"><UserMenu user={user} /></Show>
         <Show id="ui.header.logout"><button onClick={logout}>{t('logout')}</button></Show>
       </header>
+      {user.reset_notice && <ResetNotice notice={user.reset_notice} onAck={() => setUser((u) => ({ ...u, reset_notice: null }))} />}
       <main>
         {current ? <current.Page key={current.key} /> : <p className="muted">{t('noAccess')}</p>}
       </main>

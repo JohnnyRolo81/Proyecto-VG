@@ -25,10 +25,14 @@ const wrap = (fn) => (req, res) => {
     res.status(500).json({ error: 'Error interno' });
   }
 };
-const sign = (u) => jwt.sign({ id: u.id, role: u.role }, SECRET, { expiresIn: '8h' });
+const sign = (u) => jwt.sign({ id: u.id, role: u.role, v: u.token_version ?? 0 }, SECRET, { expiresIn: '8h' });
+// Último restablecimiento de contraseña (hecho por un admin) que el usuario aún no ha visto.
+const pendingReset = (uid) => db.prepare(
+  'SELECT id, admin_name, method, created_at FROM password_resets WHERE target_id=? AND acknowledged_at IS NULL ORDER BY id DESC LIMIT 1',
+).get(uid) || null;
 const publicUser = (u) => ({
   id: u.id, name: u.name, email: u.email, role: u.role, role_label: customLabels[u.role] ?? null,
-  created_at: u.created_at, permissions: permsOf(u.role),
+  created_at: u.created_at, permissions: permsOf(u.role), reset_notice: pendingReset(u.id),
 });
 const bearer = (req) => (req.headers.authorization || '').replace('Bearer ', '');
 
@@ -93,8 +97,10 @@ loadPerms();
 function auth(req, res, next) {
   try {
     const p = jwt.verify(bearer(req), SECRET);
-    const u = db.prepare('SELECT id,name,email,role FROM users WHERE id=?').get(p.id);
+    const u = db.prepare('SELECT id,name,email,role,token_version FROM users WHERE id=?').get(p.id);
     if (!u) throw new Error('usuario inexistente');
+    // Cambiar la contraseña sube token_version: las sesiones anteriores al cambio dejan de valer.
+    if ((p.v ?? 0) !== u.token_version) throw new Error('sesión anterior al cambio de contraseña');
     req.user = u;
     next();
   } catch { res.status(401).json({ error: 'No autorizado' }); }
@@ -151,9 +157,77 @@ app.put('/api/users/:id', auth, needs('users.edit'), wrap((req, res) => {
     }
   }
   if (password !== undefined && password.length < 6) return res.status(400).json({ error: 'Contraseña mínima de 6 caracteres' });
-  db.prepare('UPDATE users SET name=?, role=?, password_hash=? WHERE id=?').run(
-    name ?? target.name, role ?? target.role, password ? bcrypt.hashSync(password, 10) : target.password_hash, target.id);
+  db.prepare('UPDATE users SET name=?, role=?, password_hash=?, token_version=? WHERE id=?').run(
+    name ?? target.name, role ?? target.role, password ? bcrypt.hashSync(password, 10) : target.password_hash,
+    password ? target.token_version + 1 : target.token_version, target.id);
   res.json(db.prepare(`SELECT ${userCols} FROM users WHERE id=?`).get(target.id));
+}));
+
+// ---- Restablecer la contraseña de un usuario (solo admin) con verificación en DOS pasos ----
+// Pensado para cuando el usuario no puede recuperar su cuenta por sí mismo.
+//   Paso 1 (start):   el admin declara que el usuario lo autorizó, cómo lo verificó y el motivo → recibe un desafío de 5 min.
+//   Paso 2 (confirm): el admin confirma su identidad con su propia contraseña y fija (o genera) la nueva.
+// Queda un registro en password_resets y el usuario verá un aviso la próxima vez que entre.
+const RESET_METHODS = ['en_persona', 'llamada', 'videollamada', 'otro'];
+const resetFails = new Map(); // adminId -> { n, until } — frena los intentos de adivinar la contraseña del admin
+const MAX_FAILS = 5;
+const LOCK_MS = 15 * 60 * 1000;
+const usedChallenges = new Map(); // jti -> expira (s): cada desafío sirve una sola vez
+const pruneChallenges = () => { const now = Date.now() / 1000; for (const [k, exp] of usedChallenges) if (exp < now) usedChallenges.delete(k); };
+
+app.post('/api/users/:id/reset-password/start', auth, needs('users.edit'), wrap((req, res) => {
+  const target = db.prepare('SELECT id,name,email FROM users WHERE id=?').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'No encontrado' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'No puedes restablecer tu propia contraseña por aquí: pídeselo a otro administrador' });
+  const { confirmed, method } = req.body;
+  const note = String(req.body.note || '').trim();
+  if (confirmed !== true) return res.status(400).json({ error: 'Debes confirmar que el usuario autorizó el cambio' });
+  if (!RESET_METHODS.includes(method)) return res.status(400).json({ error: 'Indica cómo verificaste la autorización' });
+  if (note.length < 5 || note.length > 300) return res.status(400).json({ error: 'El motivo debe tener entre 5 y 300 caracteres' });
+  const challenge = jwt.sign({ purpose: 'pwreset', admin: req.user.id, target: target.id, method, note, jti: crypto.randomUUID() }, SECRET, { expiresIn: '5m' });
+  res.json({ challenge, expires_in: 300, target });
+}));
+
+app.post('/api/users/:id/reset-password/confirm', auth, needs('users.edit'), wrap((req, res) => {
+  const lock = resetFails.get(req.user.id);
+  if (lock && lock.n >= MAX_FAILS && Date.now() < lock.until) {
+    return res.status(429).json({ error: 'Demasiados intentos fallidos. Espera unos minutos.' });
+  }
+  let c;
+  try { c = jwt.verify(String(req.body.challenge || ''), SECRET); } catch { return res.status(400).json({ error: 'La verificación expiró. Empieza de nuevo.' }); }
+  if (c.purpose !== 'pwreset' || c.admin !== req.user.id || String(c.target) !== String(req.params.id)) {
+    return res.status(400).json({ error: 'Verificación inválida. Empieza de nuevo.' });
+  }
+  pruneChallenges();
+  if (usedChallenges.has(c.jti)) return res.status(400).json({ error: 'Esta verificación ya se usó. Empieza de nuevo.' });
+  const me = db.prepare('SELECT name,email,password_hash FROM users WHERE id=?').get(req.user.id);
+  // 403 y no 401: un 401 haría que la interfaz cierre la sesión del admin por una contraseña mal escrita.
+  if (!bcrypt.compareSync(String(req.body.admin_password || ''), me.password_hash)) {
+    const n = (lock && Date.now() < lock.until ? lock.n : 0) + 1;
+    resetFails.set(req.user.id, { n, until: Date.now() + LOCK_MS });
+    return res.status(403).json({ error: 'Tu contraseña de administrador no es correcta' });
+  }
+  const target = db.prepare('SELECT id,name,email FROM users WHERE id=?').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'No encontrado' });
+
+  let password = req.body.new_password;
+  const generated = password === undefined || password === '';
+  if (generated) password = crypto.randomBytes(9).toString('base64url'); // 12 caracteres aleatorios
+  else if (typeof password !== 'string' || password.length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+
+  db.exec('BEGIN');
+  let resetId;
+  try {
+    db.prepare('UPDATE users SET password_hash=?, token_version=token_version+1 WHERE id=?')
+      .run(bcrypt.hashSync(password, 10), target.id);
+    resetId = db.prepare(`INSERT INTO password_resets (target_id,target_email,admin_id,admin_email,admin_name,method,note)
+      VALUES (?,?,?,?,?,?,?)`).run(target.id, target.email, req.user.id, me.email, me.name, c.method, c.note).lastInsertRowid;
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  resetFails.delete(req.user.id);
+  usedChallenges.set(c.jti, c.exp);
+  // La contraseña solo se devuelve si la generó el servidor (para que el admin se la entregue al usuario una vez).
+  res.json({ ok: true, generated, password: generated ? password : undefined, target, reset_id: resetId });
 }));
 
 app.delete('/api/users/:id', auth, needs('users.delete'), wrap((req, res) => {
@@ -172,6 +246,12 @@ app.post('/api/auth/login', wrap((req, res) => {
     return res.status(401).json({ error: 'Credenciales inválidas' });
   }
   res.json({ token: sign(user), user: publicUser(user) });
+}));
+
+// El usuario confirma que vio el aviso de que un admin le restableció la contraseña.
+app.post('/api/auth/ack-reset', auth, wrap((req, res) => {
+  db.prepare('UPDATE password_resets SET acknowledged_at=CURRENT_TIMESTAMP WHERE target_id=? AND acknowledged_at IS NULL').run(req.user.id);
+  res.status(204).end();
 }));
 
 app.get('/api/auth/me', auth, wrap((req, res) => {
@@ -225,8 +305,8 @@ crud('tasks', 'tasks', ['title', 'due_date', 'done', 'contact_id'], {
 });
 
 // ---------- Visor de base de datos (solo admin, solo lectura) ----------
-const HIDDEN_COLS = new Set(['password_hash']);
-const VIEW_TABLES = ['users', 'contacts', 'deals', 'tasks']; // lista fija: el nombre nunca viene del cliente directamente
+const HIDDEN_COLS = new Set(['password_hash', 'token_version']);
+const VIEW_TABLES = ['users', 'contacts', 'deals', 'tasks', 'password_resets']; // lista fija: el nombre nunca viene del cliente directamente
 const viewCols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name).filter((n) => !HIDDEN_COLS.has(n));
 
 app.get('/api/db', auth, needs('db.view'), wrap((req, res) => {

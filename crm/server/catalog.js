@@ -29,5 +29,5 @@ export const CATALOG = [
   ...ui('contacts', ['search', 'col.email', 'col.phone', 'col.company']),
   ...ui('deals', ['amount', 'contact', 'stage_select']),
   ...ui('tasks', ['due', 'contact']),
-  ...ui('db', ['cards', 'search', 'pagination']),
+  ...ui('db', ['cards', 'search', 'pagination', 'col.reset_password']),
 ];

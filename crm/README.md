@@ -19,6 +19,21 @@ Terminal 2 (web, puerto 5173):
 Abre http://localhost:5173. La primera cuenta que crees será administrador;
 después solo un admin puede crear y gestionar usuarios (pestaña "usuarios").
 
+## Resetear la contraseña de un usuario (admin)
+
+Para quien no puede recuperar su cuenta (sin acceso a su correo ni a su contraseña). En
+**Base de datos → Usuarios**, columna **Resetear contraseña**, con verificación en dos pasos:
+
+1. **Autorización:** el admin declara que el usuario lo autorizó, indica cómo lo verificó (en persona,
+   llamada, videollamada u otro) y el motivo.
+2. **Verificación:** el admin confirma su identidad con su propia contraseña y elige una contraseña
+   generada (se muestra una sola vez) o escribe una.
+
+Queda registrado en la tabla `password_resets` (visible en el visor de BD; no guarda contraseñas). Las
+sesiones anteriores del usuario se cierran, y al iniciar sesión verá un aviso de que su contraseña fue
+restablecida por un administrador con su autorización. El desafío del paso 1 dura 5 minutos y sirve una
+sola vez; tras 5 contraseñas de admin incorrectas se bloquea 15 minutos. No se puede usar sobre la propia cuenta.
+
 ## Niveles de acceso
 
 Cuatro niveles: `viewer` (solo lectura) < `user` < `manager` < `admin`. El admin siempre

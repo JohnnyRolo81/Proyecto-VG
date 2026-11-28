@@ -46,4 +46,22 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 `);
+// Migración: versión de sesión. Al cambiar la contraseña sube en 1 y los tokens emitidos antes dejan de valer.
+try { db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0'); } catch { /* ya existe */ }
+
+// Registro de auditoría de contraseñas restablecidas por un admin (no guarda ninguna contraseña).
+db.exec(`
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target_id INTEGER NOT NULL,
+  target_email TEXT NOT NULL,
+  admin_id INTEGER NOT NULL,
+  admin_email TEXT NOT NULL,
+  admin_name TEXT NOT NULL,
+  method TEXT NOT NULL,
+  note TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  acknowledged_at TEXT
+);
+`);
 export default db;
