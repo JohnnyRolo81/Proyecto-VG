@@ -1,0 +1,330 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { api, setToken, getToken, setOnUnauthorized } from './api.js';
+import { useLang } from './i18n.jsx';
+
+const STAGES = ['nuevo', 'contactado', 'propuesta', 'ganado', 'perdido'];
+const useMoney = () => {
+  const { lang } = useLang();
+  return (n) => new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'es-MX', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n || 0);
+};
+const StageOptions = () => {
+  const { t } = useLang();
+  return STAGES.map((s) => <option key={s} value={s}>{t(`stage.${s}`)}</option>);
+};
+
+/* ---------------- Login ---------------- */
+function Login({ onLogin }) {
+  const { t } = useLang();
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [error, setError] = useState('');
+  useEffect(() => { api('/auth/status').then((s) => setNeedsSetup(s.needsSetup)).catch(() => {}); }, []);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const r = await api(needsSetup ? '/auth/register' : '/auth/login', { method: 'POST', body: form });
+      setToken(r.token);
+      onLogin(r.user);
+    } catch (err) { setError(err.message); }
+  }
+  return (
+    <div className="login">
+      <form className="card" onSubmit={submit}>
+        <h1>{t('appName')}</h1>
+        <p className="muted">{needsSetup ? t('setupTitle') : t('loginTitle')}</p>
+        {needsSetup && <input placeholder={t('name')} value={form.name} onChange={set('name')} required />}
+        <input type="email" placeholder={t('email')} value={form.email} onChange={set('email')} required />
+        <input type="password" placeholder={t('password')} value={form.password} onChange={set('password')} required />
+        {error && <div className="error">{error}</div>}
+        <button className="primary">{needsSetup ? t('createAccount') : t('login')}</button>
+      </form>
+    </div>
+  );
+}
+
+/* ---------------- Dashboard ---------------- */
+function Dashboard() {
+  const { t } = useLang();
+  const money = useMoney();
+  const [d, setD] = useState(null);
+  useEffect(() => { api('/dashboard').then(setD); }, []);
+  if (!d) return <p>{t('loading')}</p>;
+  const max = Math.max(1, ...d.byStage.map((s) => s.count));
+  const tiles = [
+    [t('d.contacts'), d.contacts], [t('d.openDeals'), d.openDeals],
+    [t('d.pipeline'), money(d.pipelineValue)], [t('d.won'), money(d.wonValue)],
+    [t('d.pending'), d.pendingTasks], [t('d.overdue'), d.overdueTasks],
+  ];
+  return (
+    <>
+      <div className="tiles">
+        {tiles.map(([l, v]) => <div className="tile" key={l}><span>{l}</span><strong>{v}</strong></div>)}
+      </div>
+      <div className="card">
+        <h3>{t('d.byStage')}</h3>
+        {STAGES.map((st) => {
+          const row = d.byStage.find((s) => s.stage === st) || { count: 0, total: 0 };
+          return (
+            <div className="bar-row" key={st}>
+              <span className="bar-label">{t(`stage.${st}`)}</span>
+              <div className="bar"><div style={{ width: `${(row.count / max) * 100}%` }} /></div>
+              <span className="muted">{row.count} · {money(row.total)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/* ---------------- Contactos ---------------- */
+const emptyContact = { name: '', email: '', phone: '', company: '', notes: '' };
+function Contacts() {
+  const { t } = useLang();
+  const [items, setItems] = useState([]);
+  const [q, setQ] = useState('');
+  const [form, setForm] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => api('/contacts').then(setItems), []);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      if (form.id) await api(`/contacts/${form.id}`, { method: 'PUT', body: form });
+      else await api('/contacts', { method: 'POST', body: form });
+      setForm(null); load();
+    } catch (err) { setError(err.message); }
+  }
+  async function remove(c) {
+    if (confirm(`${t('confirmDelete')} ${c.name}?`)) { await api(`/contacts/${c.id}`, { method: 'DELETE' }); load(); }
+  }
+  const shown = items.filter((c) => [c.name, c.email, c.company].join(' ').toLowerCase().includes(q.toLowerCase()));
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  return (
+    <>
+      <div className="toolbar">
+        <input placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="primary" onClick={() => { setError(''); setForm(emptyContact); }}>{t('newContact')}</button>
+      </div>
+      {form && (
+        <form className="card grid" onSubmit={save}>
+          <input placeholder={t('nameReq')} value={form.name} onChange={set('name')} required />
+          <input placeholder={t('email')} type="email" value={form.email || ''} onChange={set('email')} />
+          <input placeholder={t('phone')} value={form.phone || ''} onChange={set('phone')} />
+          <input placeholder={t('company')} value={form.company || ''} onChange={set('company')} />
+          <textarea placeholder={t('notes')} value={form.notes || ''} onChange={set('notes')} />
+          {error && <div className="error">{error}</div>}
+          <div className="row"><button className="primary">{t('save')}</button><button type="button" onClick={() => setForm(null)}>{t('cancel')}</button></div>
+        </form>
+      )}
+      <table>
+        <thead><tr><th>{t('name')}</th><th>{t('email')}</th><th>{t('phone')}</th><th>{t('company')}</th><th /></tr></thead>
+        <tbody>
+          {shown.map((c) => (
+            <tr key={c.id}>
+              <td>{c.name}</td><td>{c.email}</td><td>{c.phone}</td><td>{c.company}</td>
+              <td className="actions"><button onClick={() => { setError(''); setForm(c); }}>{t('edit')}</button><button className="danger" onClick={() => remove(c)}>{t('delete')}</button></td>
+            </tr>
+          ))}
+          {!shown.length && <tr><td colSpan="5" className="muted">{t('noContacts')}</td></tr>}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+/* ---------------- Pipeline ---------------- */
+function Pipeline() {
+  const { t } = useLang();
+  const money = useMoney();
+  const [deals, setDeals] = useState([]);
+  const [contacts, setContacts] = useState([]);
+  const [form, setForm] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => api('/deals').then(setDeals), []);
+  useEffect(() => { load(); api('/contacts').then(setContacts); }, [load]);
+
+  async function save(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const body = { ...form, amount: Number(form.amount) || 0, contact_id: form.contact_id ? Number(form.contact_id) : null };
+      if (form.id) await api(`/deals/${form.id}`, { method: 'PUT', body });
+      else await api('/deals', { method: 'POST', body });
+      setForm(null); load();
+    } catch (err) { setError(err.message); }
+  }
+  const move = async (d, stage) => { await api(`/deals/${d.id}`, { method: 'PUT', body: { stage } }); load(); };
+  const remove = async (d) => { if (confirm(`${t('confirmDelete')} "${d.title}"?`)) { await api(`/deals/${d.id}`, { method: 'DELETE' }); load(); } };
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  return (
+    <>
+      <div className="toolbar">
+        <span />
+        <button className="primary" onClick={() => { setError(''); setForm({ title: '', amount: '', stage: 'nuevo', contact_id: '' }); }}>{t('newDeal')}</button>
+      </div>
+      {form && (
+        <form className="card grid" onSubmit={save}>
+          <input placeholder={t('title')} value={form.title} onChange={set('title')} required />
+          <input placeholder={t('amount')} type="number" min="0" value={form.amount} onChange={set('amount')} />
+          <select value={form.stage} onChange={set('stage')}><StageOptions /></select>
+          <select value={form.contact_id || ''} onChange={set('contact_id')}>
+            <option value="">{t('noContactOpt')}</option>
+            {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          {error && <div className="error">{error}</div>}
+          <div className="row"><button className="primary">{t('save')}</button><button type="button" onClick={() => setForm(null)}>{t('cancel')}</button></div>
+        </form>
+      )}
+      <div className="board">
+        {STAGES.map((st) => (
+          <div className="column" key={st}>
+            <h4>{t(`stage.${st}`)} <span className="muted">({deals.filter((d) => d.stage === st).length})</span></h4>
+            {deals.filter((d) => d.stage === st).map((d) => (
+              <div className="deal" key={d.id}>
+                <strong>{d.title}</strong>
+                <div className="muted">{d.contact_name || t('noContact')}</div>
+                <div>{money(d.amount)}</div>
+                <select value={d.stage} onChange={(e) => move(d, e.target.value)}><StageOptions /></select>
+                <div className="actions"><button onClick={() => { setError(''); setForm({ ...d, contact_id: d.contact_id || '' }); }}>{t('edit')}</button><button className="danger" onClick={() => remove(d)}>{t('delete')}</button></div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/* ---------------- Tareas ---------------- */
+function Tasks() {
+  const { t } = useLang();
+  const [tasks, setTasks] = useState([]);
+  const [contacts, setContacts] = useState([]);
+  const [form, setForm] = useState({ title: '', due_date: '', contact_id: '' });
+  const load = useCallback(() => api('/tasks').then(setTasks), []);
+  useEffect(() => { load(); api('/contacts').then(setContacts); }, [load]);
+  const today = new Date().toISOString().slice(0, 10);
+
+  async function add(e) {
+    e.preventDefault();
+    await api('/tasks', { method: 'POST', body: { title: form.title, due_date: form.due_date || null, contact_id: form.contact_id ? Number(form.contact_id) : null } });
+    setForm({ title: '', due_date: '', contact_id: '' }); load();
+  }
+  const toggle = async (task) => { await api(`/tasks/${task.id}`, { method: 'PUT', body: { done: task.done ? 0 : 1 } }); load(); };
+  const remove = async (task) => { await api(`/tasks/${task.id}`, { method: 'DELETE' }); load(); };
+
+  return (
+    <>
+      <form className="card toolbar" onSubmit={add}>
+        <input placeholder={t('newTask')} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+        <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+        <select value={form.contact_id} onChange={(e) => setForm({ ...form, contact_id: e.target.value })}>
+          <option value="">{t('noContactOpt')}</option>
+          {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button className="primary">{t('add')}</button>
+      </form>
+      <ul className="tasks">
+        {tasks.map((task) => (
+          <li key={task.id} className={task.done ? 'done' : ''}>
+            <input type="checkbox" checked={!!task.done} onChange={() => toggle(task)} />
+            <span className="grow">{task.title} {task.contact_name && <em className="muted">· {task.contact_name}</em>}</span>
+            {task.due_date && <span className={!task.done && task.due_date < today ? 'overdue' : 'muted'}>{task.due_date}</span>}
+            <button className="danger" onClick={() => remove(task)}>×</button>
+          </li>
+        ))}
+        {!tasks.length && <li className="muted">{t('noTasks')}</li>}
+      </ul>
+    </>
+  );
+}
+
+/* ---------------- Usuarios (solo admin) ---------------- */
+function NewUser() {
+  const { t } = useLang();
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [msg, setMsg] = useState('');
+  async function submit(e) {
+    e.preventDefault();
+    try {
+      await api('/auth/register', { method: 'POST', body: form });
+      setMsg(`${t('userCreated')}: ${form.email}`);
+      setForm({ name: '', email: '', password: '' });
+    } catch (err) { setMsg(err.message); }
+  }
+  return (
+    <form className="card grid" onSubmit={submit}>
+      <h3>{t('createUser')}</h3>
+      <input placeholder={t('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+      <input type="email" placeholder={t('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+      <input type="password" placeholder={t('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+      {msg && <div className="muted">{msg}</div>}
+      <button className="primary">{t('create')}</button>
+    </form>
+  );
+}
+
+/* ---------------- App ---------------- */
+const TABS = { dashboard: Dashboard, contactos: Contacts, pipeline: Pipeline, tareas: Tasks, usuarios: NewUser };
+
+export default function App() {
+  const { t, lang, setLang } = useLang();
+  const [user, setUser] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [tab, setTab] = useState('dashboard');
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('crm_theme');
+      if (saved) return saved;
+    } catch { /* sin almacenamiento */ }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('crm_theme', theme); } catch { /* ignorar */ }
+  }, [theme]);
+
+  const logout = useCallback(() => { setToken(null); setUser(null); }, []);
+  useEffect(() => {
+    setOnUnauthorized(logout);
+    if (!getToken()) return setReady(true);
+    api('/auth/me').then(setUser).catch(() => setToken(null)).finally(() => setReady(true));
+  }, [logout]);
+
+  const langButton = (
+    <button className="lang-toggle" onClick={() => setLang(lang === 'es' ? 'en' : 'es')} title={t('switchLang')} aria-label={t('switchLang')}>
+      {lang === 'es' ? 'EN' : 'ES'}
+    </button>
+  );
+
+  if (!ready) return null;
+  if (!user) return (<><div className="floating">{langButton}</div><Login onLogin={setUser} /></>);
+  const Page = TABS[tab];
+  const tabs = Object.keys(TABS).filter((k) => k !== 'usuarios' || user.role === 'admin');
+  return (
+    <div className="app">
+      <header>
+        <strong>{t('appName')}</strong>
+        <nav>{tabs.map((k) => <button key={k} className={k === tab ? 'active' : ''} onClick={() => setTab(k)}>{t(`tab.${k}`)}</button>)}</nav>
+        {langButton}
+        <button
+          className="theme-toggle"
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          title={theme === 'dark' ? t('toLight') : t('toDark')}
+          aria-label={t('toggleTheme')}
+        >{theme === 'dark' ? '☀️' : '🌙'}</button>
+        <span className="muted">{user.name}</span>
+        <button onClick={logout}>{t('logout')}</button>
+      </header>
+      <main><Page key={tab} /></main>
+    </div>
+  );
+}
