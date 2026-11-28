@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS regions (
   code TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   currency TEXT NOT NULL,
+  capital TEXT,
   timezone TEXT,
   timezones TEXT NOT NULL DEFAULT '[]',
   rate REAL NOT NULL DEFAULT 1,
@@ -59,6 +60,9 @@ CREATE TABLE IF NOT EXISTS tasks (
 `);
 // Migración: versión de sesión. Al cambiar la contraseña sube en 1 y los tokens emitidos antes dejan de valer.
 try { db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0'); } catch { /* ya existe */ }
+
+// Migración: ciudad (capital) de cada país, para instalaciones que ya tenían la tabla regions.
+try { db.exec('ALTER TABLE regions ADD COLUMN capital TEXT'); } catch { /* ya existe */ }
 
 // Registro de auditoría de contraseñas restablecidas por un admin (no guarda ninguna contraseña).
 db.exec(`

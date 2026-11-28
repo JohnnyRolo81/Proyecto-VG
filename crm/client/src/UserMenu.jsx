@@ -11,8 +11,10 @@ const initials = (s) => String(s).split(/\s+/).filter(Boolean).slice(0, 2).map((
 function ProfileModal({ user, onClose }) {
   const { t, lang } = useLang();
   const roleName = useRoleName();
-  const { region, deviceTz, displayTz, matched, locale, timeIn } = useRegion();
+  const { region, deviceTz, displayTz, matched, locale, timeIn, place, city, customCity, capital, setCity } = useRegion();
   const now = useNow(1000);
+  const [editCity, setEditCity] = useState(false);
+  const [cityDraft, setCityDraft] = useState('');
   let currencyName = region.currency;
   try { currencyName = new Intl.DisplayNames([locale], { type: 'currency' }).of(region.currency) || region.currency; } catch { /* sin nombre */ }
   const closeRef = useRef(null);
@@ -51,7 +53,7 @@ function ProfileModal({ user, onClose }) {
         <Show id="ui.profile.location">
           <h3 className="profile-sub">{t('loc.title')}</h3>
           <dl className="profile-data">
-            <div><dt>{t('loc.place')}</dt><dd>{matched ? region.name : `${region.name} · ${cityOf(displayTz)}`}</dd></div>
+            <div><dt>{t('loc.place')}</dt><dd>{place}</dd></div>
             <div><dt>{t('loc.tz')}</dt><dd>{displayTz}</dd></div>
             <div><dt>{t('loc.time')}</dt><dd>{timeIn(now, { dateStyle: 'medium', timeStyle: 'medium' })}</dd></div>
             <div><dt>{t('loc.currency')}</dt><dd>{currencyName} ({region.currency})</dd></div>
@@ -60,6 +62,30 @@ function ProfileModal({ user, onClose }) {
             )}
           </dl>
           <p className="muted loc-note">{(matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}</p>
+
+          <Show id="ui.profile.city">
+            <div className="city-box">
+              <div className="city-row">
+                <span>🏙️ {t('loc.city')}: <strong>{city}</strong></span>
+                <span className="chip" style={{ '--c': customCity ? '#d98a00' : '#1f9d55' }}>
+                  {customCity ? t('loc.otherCity') : (capital ? t('loc.capital') : t('loc.fromTz'))}
+                </span>
+              </div>
+              {editCity ? (
+                <form className="city-form" onSubmit={(e) => { e.preventDefault(); setCity(cityDraft); setEditCity(false); }}>
+                  <input autoFocus required minLength={2} maxLength={60} value={cityDraft} placeholder={t('loc.cityPh')} onChange={(e) => setCityDraft(e.target.value)} />
+                  <button className="primary">{t('save')}</button>
+                  <button type="button" onClick={() => setEditCity(false)}>{t('cancel')}</button>
+                </form>
+              ) : (
+                <div className="row">
+                  <button onClick={() => { setCityDraft(customCity || ''); setEditCity(true); }}>{customCity ? t('loc.changeCity') : t('loc.otherCityBtn')}</button>
+                  {customCity && <button onClick={() => setCity(null)}>{t('loc.backToCapital').replace('{capital}', capital || cityOf(displayTz))}</button>}
+                </div>
+              )}
+              <p className="muted loc-note" style={{ margin: '8px 0 0' }}>{t('loc.cityHelp')}</p>
+            </div>
+          </Show>
         </Show>
 
         <Show id="ui.profile.permissions">

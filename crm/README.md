@@ -26,6 +26,10 @@ perfil tiene una sección "Ubicación" con el detalle. La detección usa la **zo
 (sin servicios externos ni permisos): el país cuya lista de zonas la contenga; si ninguno, "Resto del mundo".
 Es aproximada (no distingue la ciudad exacta ni una VPN).
 
+- **Ciudad:** cada país tiene una ciudad, su capital por defecto (Colombia → Bogotá), que se muestra junto al país.
+  Quien abre el CRM desde otra ciudad la indica en su perfil → Ubicación → "Estoy en otra ciudad" (se guarda solo
+  en ese navegador y solo vale para ese país; "Volver a la capital" la quita). El admin define la capital al crear o
+  editar un país.
 - Valores de fábrica: Colombia → COP (America/Bogota, tasa 4000, **ajústala a la real**) y el resto del mundo → USD
   con la hora del propio usuario.
 - **Los montos se guardan siempre en USD** y se muestran convertidos con la tasa del país. Al crear o editar una

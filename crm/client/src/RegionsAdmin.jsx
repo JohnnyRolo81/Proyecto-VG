@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { useLang } from './i18n.jsx';
 import { useRegion, useNow, deviceTz, resolveRegion } from './region.jsx';
 
-const empty = { code: '', name: '', currency: '', timezone: '', timezones: '', rate: '' };
+const empty = { code: '', name: '', capital: '', currency: '', timezone: '', timezones: '', rate: '' };
 const list = (key) => { try { return Intl.supportedValuesOf(key); } catch { return []; } };
 
 // Pantalla del administrador: países con su moneda, zona horaria y tasa de cambio (unidades por 1 USD).
@@ -23,6 +23,7 @@ export default function RegionsAdmin() {
   const load = useCallback(() => api('/regions').then(setRegions).catch((e) => setMsg({ ok: false, text: e.message })), []);
   useEffect(() => { load(); }, [load]);
 
+  const detectedCity = detected.capital || '';
   const timeNow = (zone) => {
     try { return new Intl.DateTimeFormat(locale, { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(now); } catch { return '—'; }
   };
@@ -32,7 +33,7 @@ export default function RegionsAdmin() {
   function openEdit(r) {
     setMsg(null);
     setForm({
-      code: r.code, name: r.name, currency: r.currency, timezone: r.timezone || '', rate: String(r.rate),
+      code: r.code, name: r.name, capital: r.capital || '', currency: r.currency, timezone: r.timezone || '', rate: String(r.rate),
       timezones: r.timezones.filter((z) => z !== r.timezone).join(', '), editing: true, isDefault: r.is_default,
     });
   }
@@ -41,7 +42,7 @@ export default function RegionsAdmin() {
     e.preventDefault();
     setMsg(null);
     const body = {
-      code: form.code, name: form.name, currency: form.currency, rate: Number(form.rate),
+      code: form.code, name: form.name, capital: form.capital, currency: form.currency, rate: Number(form.rate),
       timezone: form.timezone, timezones: form.timezones.split(',').map((z) => z.trim()).filter(Boolean),
     };
     try {
@@ -74,7 +75,7 @@ export default function RegionsAdmin() {
       </div>
 
       <div className="card rg-detected">
-        <span>🧭 {t('rg.detected')}: <strong>{tz}</strong> → <strong>{detected.name}</strong></span>
+        <span>🧭 {t('rg.detected')}: <strong>{tz}</strong> → <strong>{detected.name}{detectedCity && ` · ${detectedCity}`}</strong></span>
         <span className="muted">{detected.currency} · {timeNow(detected.timezone || tz)}</span>
       </div>
 
@@ -88,6 +89,12 @@ export default function RegionsAdmin() {
             <label className="field"><span className="muted">{t('rg.country')}</span>
               <input value={form.name} onChange={set('name')} required minLength={2} maxLength={60} placeholder="Colombia" />
             </label>
+            {!form.isDefault && (
+              <label className="field"><span className="muted">{t('rg.capital')}</span>
+                <input value={form.capital} onChange={set('capital')} required minLength={2} maxLength={60} placeholder="Bogotá" />
+                <span className="muted rg-hint">{t('rg.capitalHelp')}</span>
+              </label>
+            )}
             <label className="field"><span className="muted">{t('rg.currency')}</span>
               <input value={form.currency} onChange={set('currency')} required list="rg-currencies" maxLength={3} placeholder="COP" style={{ textTransform: 'uppercase' }} />
             </label>
@@ -116,12 +123,13 @@ export default function RegionsAdmin() {
 
       <table>
         <thead>
-          <tr><th>{t('rg.country')}</th><th>{t('rg.code')}</th><th>{t('rg.currency')}</th><th>{t('rg.rate')}</th><th>{t('rg.tz')}</th><th>{t('rg.detects')}</th><th /></tr>
+          <tr><th>{t('rg.country')}</th><th>{t('rg.capital')}</th><th>{t('rg.code')}</th><th>{t('rg.currency')}</th><th>{t('rg.rate')}</th><th>{t('rg.tz')}</th><th>{t('rg.detects')}</th><th /></tr>
         </thead>
         <tbody>
           {regions.map((r) => (
             <tr key={r.code} className={r.code === detected.code ? 'rg-current' : ''}>
               <td><strong>{r.name}</strong> {r.code === detected.code && <span className="chip" style={{ '--c': '#1f9d55' }}>{t('rg.you')}</span>}</td>
+              <td>{r.capital || <span className="muted">—</span>}</td>
               <td className="mono">{r.is_default ? '—' : r.code}</td>
               <td><strong>{r.currency}</strong></td>
               <td>{r.currency === 'USD' ? '1' : `1 USD = ${new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(r.rate)}`}</td>

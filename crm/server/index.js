@@ -445,9 +445,11 @@ db.prepare('INSERT OR IGNORE INTO regions (code,name,currency,timezone,timezones
   .run(DEFAULT_REGION, 'Resto del mundo', BASE_CURRENCY, null, '[]', 1);
 // Colombia solo se siembra la primera vez: si el admin la elimina, no reaparece al reiniciar.
 if (freshRegions) {
-  db.prepare('INSERT INTO regions (code,name,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,0)')
-    .run('CO', 'Colombia', 'COP', 'America/Bogota', '["America/Bogota"]', 4000);
+  db.prepare('INSERT INTO regions (code,name,capital,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,?,0)')
+    .run('CO', 'Colombia', 'Bogotá', 'COP', 'America/Bogota', '["America/Bogota"]', 4000);
 }
+// Instalaciones anteriores a la ciudad por país: Colombia queda con su capital.
+db.prepare("UPDATE regions SET capital='Bogotá' WHERE code='CO' AND capital IS NULL").run();
 const regionOut = (r) => ({ ...r, timezones: JSON.parse(r.timezones), is_default: !!r.is_default });
 const allRegions = () => db.prepare('SELECT * FROM regions ORDER BY is_default, name').all().map(regionOut);
 const validTz = (z) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch { return false; } };
@@ -459,6 +461,12 @@ function parseRegion(b, code, isDefault) {
   if (name.length < 2 || name.length > 60) return { error: 'El nombre debe tener entre 2 y 60 caracteres' };
   const currency = String(b.currency || '').trim().toUpperCase();
   if (!CURRENCIES.has(currency)) return { error: `Moneda no válida: ${b.currency}. Usa un código ISO de 3 letras (COP, USD, EUR…)` };
+  // Ciudad del país: por defecto su capital. Quien abre el CRM desde otra ciudad puede indicarla en su perfil.
+  let capital = null;
+  if (!isDefault) {
+    capital = String(b.capital || '').trim().replace(/\s+/g, ' ');
+    if (capital.length < 2 || capital.length > 60) return { error: 'Indica la ciudad del país (su capital), de 2 a 60 caracteres' };
+  }
   let rate = Number(b.rate);
   if (currency === BASE_CURRENCY) rate = 1; // la moneda base siempre vale 1
   if (!Number.isFinite(rate) || rate <= 0 || rate > 1e9) return { error: 'La tasa debe ser un número mayor que 0' };
@@ -478,7 +486,7 @@ function parseRegion(b, code, isDefault) {
       if (clash) return { error: `La zona horaria ${clash} ya pertenece a ${other.name}`, status: 409 };
     }
   }
-  return { value: { name, currency, rate, timezone, timezones } };
+  return { value: { name, capital, currency, rate, timezone, timezones } };
 }
 
 // Lectura para cualquier usuario con sesión: la interfaz la necesita para mostrar lugar, hora y moneda.
@@ -491,8 +499,8 @@ app.post('/api/regions', auth, needs('regions.manage'), wrap((req, res) => {
   const p = parseRegion(req.body, code, false);
   if (p.error) return res.status(p.status || 400).json({ error: p.error });
   const v = p.value;
-  db.prepare('INSERT INTO regions (code,name,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,0)')
-    .run(code, v.name, v.currency, v.timezone, JSON.stringify(v.timezones), v.rate);
+  db.prepare('INSERT INTO regions (code,name,capital,currency,timezone,timezones,rate,is_default) VALUES (?,?,?,?,?,?,?,0)')
+    .run(code, v.name, v.capital, v.currency, v.timezone, JSON.stringify(v.timezones), v.rate);
   res.status(201).json(allRegions());
 }));
 
@@ -502,8 +510,8 @@ app.put('/api/regions/:code', auth, needs('regions.manage'), wrap((req, res) => 
   const p = parseRegion(req.body, cur.code, !!cur.is_default);
   if (p.error) return res.status(p.status || 400).json({ error: p.error });
   const v = p.value;
-  db.prepare('UPDATE regions SET name=?, currency=?, timezone=?, timezones=?, rate=? WHERE code=?')
-    .run(v.name, v.currency, v.timezone, JSON.stringify(v.timezones), v.rate, cur.code);
+  db.prepare('UPDATE regions SET name=?, capital=?, currency=?, timezone=?, timezones=?, rate=? WHERE code=?')
+    .run(v.name, v.capital, v.currency, v.timezone, JSON.stringify(v.timezones), v.rate, cur.code);
   res.json(allRegions());
 }));
 

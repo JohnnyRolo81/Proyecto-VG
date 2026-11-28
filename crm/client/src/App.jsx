@@ -8,7 +8,7 @@ import UserMenu from './UserMenu.jsx';
 import NavMenu from './NavMenu.jsx';
 import { ResetNotice } from './ResetPassword.jsx';
 import RegionsAdmin from './RegionsAdmin.jsx';
-import { RegionProvider, useRegion, useNow, cityOf } from './region.jsx';
+import { RegionProvider, useRegion, useNow } from './region.jsx';
 
 // REGLA: cada elemento de la interfaz va en <Show id="ui.…"> y se registra en server/catalog.js (ver perm.jsx).
 
@@ -18,9 +18,9 @@ const useMoney = () => useRegion().money;
 
 /* ---------------- Lugar, hora y moneda (barra superior) ---------------- */
 function LocationBar() {
-  const { region, displayTz, timeIn, matched } = useRegion();
+  const { region, displayTz, timeIn, place, loaded } = useRegion();
   const now = useNow(15000);
-  const place = matched ? region.name : `${region.name} · ${cityOf(displayTz)}`;
+  if (!loaded) return null; // sin los países cargados aún no se sabe dónde está el usuario: no se muestra un lugar equivocado
   return (
     <div className="locbar">
       <Show id="ui.header.place"><span title={displayTz}>📍 {place}</span></Show>
@@ -383,7 +383,14 @@ export default function App() {
   const [roles, setRoles] = useState([]);
   const reloadRoles = useCallback(() => api('/roles').then(setRoles).catch(() => {}), []);
   const [regions, setRegions] = useState([]);
-  const reloadRegions = useCallback(() => api('/regions').then(setRegions).catch(() => {}), []);
+  const [regionsLoaded, setRegionsLoaded] = useState(false);
+  const reloadRegions = useCallback(() => api('/regions').then((r) => { setRegions(r); setRegionsLoaded(true); }).catch(() => {}), []);
+  // Si la primera carga falla (p. ej. justo tras reiniciar la API) se reintenta sola hasta que lleguen los países.
+  useEffect(() => {
+    if (!user || regionsLoaded) return undefined;
+    const id = setInterval(reloadRegions, 2500);
+    return () => clearInterval(id);
+  }, [user, regionsLoaded, reloadRegions]);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('crm_theme');
@@ -422,7 +429,7 @@ export default function App() {
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
     <RolesCtx.Provider value={{ roles, reload: reloadRoles }}>
-    <RegionProvider regions={regions} reload={reloadRegions}>
+    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions}>
     <PermCtx.Provider value={perms}>
     <div className="app">
       <header>
