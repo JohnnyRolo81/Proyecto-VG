@@ -2,6 +2,22 @@
 
 Stack: React (Vite) en `crm/client`, Node + Express + SQLite (`node:sqlite`) en `crm/server`.
 
+## Regla del plan B (obligatoria)
+
+**Todo lo que pueda fallar (permisos del navegador, red, API, datos, dependencias) debe tener un plan B**: un
+camino alternativo que mantenga la aplicación funcionando y que diga al usuario qué pasó, en lugar de romperse
+o dejar la pantalla en blanco. Al añadir una función nueva:
+
+1. Pregúntate qué pasa si falla cada pieza (¿se deniega el permiso? ¿no hay red? ¿el servidor devuelve error? ¿el dato llega vacío?).
+2. Implementa la alternativa (reintento, valor por defecto, otro método) y muestra el motivo si afecta al usuario.
+3. Nada de lo que depende de APIs del navegador o de terceros debe poder lanzar una excepción sin capturar
+   (incluida la limpieza de efectos). `ErrorBoundary` es la última red, no la primera.
+4. Prueba el fallo, no solo el camino feliz.
+
+Planes B existentes: ubicación (GPS → zona horaria → "Resto del mundo"), geocodificación (ciudad cercana → zona
+horaria de las coordenadas → ninguna), carga de países (reintento + no mostrar valores equivocados), lecturas de la
+API (reintento) y errores inesperados de la interfaz (`ErrorBoundary`).
+
 ## Regla de control de acceso (obligatoria)
 
 **Todo elemento de la interfaz que se cree (texto, panel, botón, columna, tarjeta, campo…) debe poder

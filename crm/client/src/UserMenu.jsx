@@ -11,7 +11,8 @@ const initials = (s) => String(s).split(/\s+/).filter(Boolean).slice(0, 2).map((
 function ProfileModal({ user, onClose }) {
   const { t, lang } = useLang();
   const roleName = useRoleName();
-  const { region, deviceTz, displayTz, matched, locale, timeIn, place, city, customCity, capital, setCity } = useRegion();
+  const { region, deviceTz, displayTz, matched, locale, timeIn, place, city, customCity, cityFrom, capital, setCity,
+    mode, setMode, gps, source, fallbackReason, usingGps } = useRegion();
   const now = useNow(1000);
   const [editCity, setEditCity] = useState(false);
   const [cityDraft, setCityDraft] = useState('');
@@ -61,17 +62,49 @@ function ProfileModal({ user, onClose }) {
               <div><dt>{t('loc.rate')}</dt><dd>1 USD = {new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(region.rate)} {region.currency}</dd></div>
             )}
           </dl>
-          <p className="muted loc-note">{(matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}</p>
+          <p className="muted loc-note">
+            {source === 'gps' ? t('gps.detectedByGps') : (matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}
+          </p>
+
+          <Show id="ui.profile.gps">
+            <div className="city-box gps-box">
+              <div className="city-row">
+                <span>📡 {t('gps.title')}</span>
+                <span className="chip" style={{ '--c': source === 'gps' ? '#1f9d55' : '#6b7385' }}>{t(`gps.src.${source}`)}</span>
+              </div>
+              <div className="segmented" role="radiogroup" aria-label={t('gps.title')}>
+                <button role="radio" aria-checked={mode === 'tz'} className={mode === 'tz' ? 'active' : ''} onClick={() => setMode('tz')}>🕐 {t('gps.tz')}</button>
+                <button role="radio" aria-checked={mode === 'gps'} className={mode === 'gps' ? 'active' : ''} onClick={() => setMode('gps')}>📡 {t('gps.gps')}</button>
+              </div>
+              {mode === 'gps' && (
+                <div className={`gps-status ${fallbackReason ? 'warn' : ''}`} role="status">
+                  {fallbackReason && <>↩️ {t(`gps.s.${fallbackReason}`)}</>}
+                  {!fallbackReason && gps.status === 'locating' && <>⏳ {t('gps.s.locating')}</>}
+                  {!fallbackReason && gps.status === 'active' && gps.place && (
+                    <>
+                      ✅ {t('gps.s.active')}
+                      {gps.place.accuracy !== 'city' && <> · {t('gps.s.accuracyTz')}</>}
+                      {gps.updatedAt && <> · {t('gps.s.updated').replace('{n}', Math.max(0, Math.round((now.getTime() - gps.updatedAt) / 1000)))}</>}
+                      {gps.coords && <div className="muted">{t('gps.coords')}: {gps.coords.lat}, {gps.coords.lon}</div>}
+                    </>
+                  )}
+                </div>
+              )}
+              <p className="muted loc-note" style={{ margin: 0 }}>{t('gps.help')}</p>
+            </div>
+          </Show>
 
           <Show id="ui.profile.city">
             <div className="city-box">
               <div className="city-row">
                 <span>🏙️ {t('loc.city')}: <strong>{city}</strong></span>
-                <span className="chip" style={{ '--c': customCity ? '#d98a00' : '#1f9d55' }}>
-                  {customCity ? t('loc.otherCity') : (capital ? t('loc.capital') : t('loc.fromTz'))}
+                <span className="chip" style={{ '--c': cityFrom === 'custom' ? '#d98a00' : '#1f9d55' }}>
+                  {cityFrom === 'gps' ? t('gps.src.gps') : cityFrom === 'custom' ? t('loc.otherCity') : (cityFrom === 'capital' ? t('loc.capital') : t('loc.fromTz'))}
                 </span>
               </div>
-              {editCity ? (
+              {usingGps && cityFrom === 'gps' ? (
+                <p className="muted loc-note" style={{ margin: 0 }}>{t('gps.cityFromGps')}</p>
+              ) : editCity ? (
                 <form className="city-form" onSubmit={(e) => { e.preventDefault(); setCity(cityDraft); setEditCity(false); }}>
                   <input autoFocus required minLength={2} maxLength={60} value={cityDraft} placeholder={t('loc.cityPh')} onChange={(e) => setCityDraft(e.target.value)} />
                   <button className="primary">{t('save')}</button>

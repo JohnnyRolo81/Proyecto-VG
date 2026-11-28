@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import db from './db.js';
 import { CATALOG } from './catalog.js';
+import { reverse as reverseGeo, validCoords, warmUp as warmUpGeo } from './geo.js';
 
 const PORT = process.env.PORT || 4000;
 // Define JWT_SECRET en producción; en desarrollo se genera uno por arranque.
@@ -523,6 +524,23 @@ app.delete('/api/regions/:code', auth, needs('regions.manage'), wrap((req, res) 
   res.json(allRegions());
 }));
 
+// ---------- Geoposición: coordenadas → país, ciudad y zona horaria (offline, ver geo.js) ----------
+// POST (no GET) para que las coordenadas no viajen en la URL. No se guardan ni se registran.
+// Límite por usuario para que el seguimiento "en tiempo real" no sature el servidor.
+const GEO_LIMIT = 60; // peticiones
+const GEO_WINDOW_MS = 5 * 60 * 1000; // por cada 5 minutos
+const geoHits = new Map(); // userId -> [timestamps]
+app.post('/api/geo/reverse', auth, wrap((req, res) => {
+  const now = Date.now();
+  const hits = (geoHits.get(req.user.id) || []).filter((t) => now - t < GEO_WINDOW_MS);
+  if (hits.length >= GEO_LIMIT) return res.status(429).json({ error: 'Demasiadas consultas de ubicación. Espera unos minutos.' });
+  hits.push(now);
+  geoHits.set(req.user.id, hits);
+  const { lat, lon, lang } = req.body;
+  if (!validCoords(lat, lon)) return res.status(400).json({ error: 'Coordenadas inválidas: lat entre -90 y 90, lon entre -180 y 180' });
+  res.json(reverseGeo(lat, lon, lang));
+}));
+
 // ---------- Dashboard ----------
 app.get('/api/dashboard', auth, needs('dashboard.view'), wrap((req, res) => {
   const one = (sql) => db.prepare(sql).get();
@@ -554,4 +572,7 @@ if (fs.existsSync(dist)) {
     '(inicia la interfaz con <code>npm run dev</code> dentro de la carpeta <code>client</code>).</p>'));
 }
 
-app.listen(PORT, () => console.log(`API CRM en http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`API CRM en http://localhost:${PORT}`);
+  setImmediate(warmUpGeo);
+});

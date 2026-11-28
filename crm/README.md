@@ -26,6 +26,22 @@ perfil tiene una sección "Ubicación" con el detalle. La detección usa la **zo
 (sin servicios externos ni permisos): el país cuya lista de zonas la contenga; si ninguno, "Resto del mundo".
 Es aproximada (no distingue la ciudad exacta ni una VPN).
 
+- **Dos métodos de detección** (cada uno es el plan B del otro), elegibles en Perfil → Ubicación → *Método de detección*:
+  1. **Zona horaria** (por defecto): automática, sin permisos.
+  2. **GPS en tiempo real** (opcional): pide permiso al navegador, detecta el país y la **ciudad** y se actualiza al
+     moverse más de 1 km (como máximo una consulta cada 10 s, y una cada 5 min aunque no te muevas).
+  Si el GPS falla (permiso denegado, sin GPS, tiempo agotado, API caída, sin datos) se vuelve solo a la zona horaria y el
+  perfil dice por qué. La barra muestra 📡 cuando manda el GPS y 📍 cuando manda la zona horaria. El elemento
+  `ui.profile.gps` del control de acceso permite desactivar el GPS para un nivel (entonces ni se arranca).
+- **API de geoposición:** `POST /api/geo/reverse` con `{ "lat": 4.71, "lon": -74.07, "lang": "es" }` (requiere sesión; POST
+  para que las coordenadas no viajen en la URL) → `{ country_code, country, city, distance_km, timezone, accuracy, source }`.
+  Es **100 % offline** (paquetes `all-the-cities` y `tz-lookup`): las coordenadas no salen del servidor, no se envían a
+  terceros y no se guardan. El cliente las redondea a ~1 km antes de enviarlas. Límite: 60 consultas cada 5 min por usuario.
+  Plan B interno: ciudad (≥ 15 000 hab., a menos de 150 km) → si no hay, solo la zona horaria de las coordenadas
+  (`accuracy: "timezone"`) → si tampoco, `accuracy: "none"` y el cliente usa la zona horaria del navegador. Entre ciudades
+  a menos de 12 km gana la más poblada (Hoboken → New York City); se descartan barrios y lugares abandonados.
+  Límites: no conoce pueblos de menos de 15 000 hab.; cerca de una frontera puede asignar el país vecino si su ciudad
+  está más cerca; los nombres de ciudades grandes vienen en inglés (New York City, Mexico City).
 - **Ciudad:** cada país tiene una ciudad, su capital por defecto (Colombia → Bogotá), que se muestra junto al país.
   Quien abre el CRM desde otra ciudad la indica en su perfil → Ubicación → "Estoy en otra ciudad" (se guarda solo
   en ese navegador y solo vale para ese país; "Volver a la capital" la quita). El admin define la capital al crear o

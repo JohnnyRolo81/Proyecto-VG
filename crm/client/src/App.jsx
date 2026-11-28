@@ -18,12 +18,13 @@ const useMoney = () => useRegion().money;
 
 /* ---------------- Lugar, hora y moneda (barra superior) ---------------- */
 function LocationBar() {
-  const { region, displayTz, timeIn, place, loaded } = useRegion();
+  const { t } = useLang();
+  const { region, displayTz, timeIn, place, loaded, source } = useRegion();
   const now = useNow(15000);
   if (!loaded) return null; // sin los países cargados aún no se sabe dónde está el usuario: no se muestra un lugar equivocado
   return (
     <div className="locbar">
-      <Show id="ui.header.place"><span title={displayTz}>📍 {place}</span></Show>
+      <Show id="ui.header.place"><span title={`${displayTz} · ${t(`gps.src.${source}`)}`}>{source === 'gps' ? '📡' : '📍'} {place}</span></Show>
       <Show id="ui.header.time"><span title={displayTz}>🕐 {timeIn(now)}</span></Show>
       <Show id="ui.header.currency"><span>💱 {region.currency}</span></Show>
     </div>
@@ -429,7 +430,7 @@ export default function App() {
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
     <RolesCtx.Provider value={{ roles, reload: reloadRoles }}>
-    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions}>
+    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions} gpsAllowed={perms.can('ui.profile.gps')}>
     <PermCtx.Provider value={perms}>
     <div className="app">
       <header>
