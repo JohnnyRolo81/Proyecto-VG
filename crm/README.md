@@ -38,6 +38,12 @@ matriz): concederlos permitiría que alguien se ascienda a admin.
 La pestaña tiene dos secciones: **Módulos y acciones** (qué puede hacer cada nivel con los datos) y
 **Elementos de la interfaz** (qué botones, textos, tarjetas o columnas ve cada nivel; lo apagado no se dibuja).
 
+**Niveles propios:** con "+ Nuevo nivel" el admin crea un nivel nuevo (p. ej. "Ventas externas") como
+copia de los permisos de otro nivel. Desde ahí es independiente: lo que se active o quite en él no
+afecta a los demás, y "Restaurar valores de fábrica" solo toca los 3 niveles de fábrica. Se pueden
+renombrar y eliminar (si no tienen usuarios), y se asignan a usuarios desde la pestaña Usuarios. Los
+permisos de gestionar usuarios y este panel nunca se copian. Los niveles se guardan en la tabla `roles`.
+
 **Regla del proyecto:** todo elemento nuevo de la interfaz se registra en `server/catalog.js` y se
 envuelve en `<Show id="ui.…">` para que sea controlable desde el panel. `npm run check` (en `server`)
 verifica que se cumpla; `npm start` lo ejecuta como aviso. Detalle en `CLAUDE.md`.

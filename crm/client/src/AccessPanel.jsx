@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useLang } from './i18n.jsx';
+import { useRoles, useRoleName, roleColor } from './perm.jsx';
 
 const GROUP_ICONS = {
   dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️',
@@ -9,16 +10,25 @@ const GROUP_ICONS = {
 
 export default function AccessPanel() {
   const { t } = useLang();
-  const [state, setState] = useState(null); // { roles, catalog, matrix }
+  const roleName = useRoleName();
+  const { reload: reloadRoles } = useRoles();
+  const [state, setState] = useState(null); // { roles: [{key,label,builtin,users}], catalog, matrix }
   const [section, setSection] = useState('action'); // 'action' = módulos y acciones · 'ui' = elementos de la interfaz
   const [status, setStatus] = useState(null); // { ok, text }
+  const [newLevel, setNewLevel] = useState(null); // null = cerrado · { name, base } = formulario abierto
   const load = () => api('/access').then(setState).catch((e) => setStatus({ ok: false, text: e.message }));
   useEffect(() => { load(); }, []);
   if (!state) return <p>{status ? <span className="error">{status.text}</span> : t('loading')}</p>;
 
-  const { roles, matrix } = state;
+  const { matrix } = state;
+  const roles = state.roles.map((r) => r.key);
   const catalog = state.catalog.filter((p) => p.kind === section);
   const groups = [...new Set(catalog.map((p) => p.group))];
+
+  const ok = (text) => setStatus({ ok: true, text });
+  const fail = (e) => setStatus({ ok: false, text: e.message });
+  // Tras crear, renombrar o eliminar niveles se actualizan también los nombres usados en el resto de la app.
+  const adopt = (s, text) => { setState(s); reloadRoles(); ok(text); };
 
   // Aplica el cambio de inmediato en pantalla y lo guarda; si falla, vuelve a leer el estado real del servidor.
   async function apply(changes) {
@@ -30,9 +40,9 @@ export default function AccessPanel() {
     });
     try {
       setState(await api('/access', { method: 'PUT', body: { changes } }));
-      setStatus({ ok: true, text: t('savedOk') });
+      ok(t('savedOk'));
     } catch (e) {
-      setStatus({ ok: false, text: e.message });
+      fail(e);
       load();
     }
   }
@@ -42,8 +52,24 @@ export default function AccessPanel() {
 
   async function reset() {
     if (!confirm(t('confirmReset'))) return;
-    try { setState(await api('/access/reset', { method: 'POST' })); setStatus({ ok: true, text: t('savedOk') }); }
-    catch (e) { setStatus({ ok: false, text: e.message }); }
+    try { setState(await api('/access/reset', { method: 'POST' })); ok(t('savedOk')); } catch (e) { fail(e); }
+  }
+
+  async function createLevel(e) {
+    e.preventDefault();
+    try {
+      adopt(await api('/access/roles', { method: 'POST', body: newLevel }), t('levelCreated'));
+      setNewLevel(null);
+    } catch (err) { fail(err); }
+  }
+  async function renameLevel(r) {
+    const name = prompt(t('promptRename'), r.label);
+    if (!name || name.trim() === r.label) return;
+    try { adopt(await api(`/access/roles/${r.key}`, { method: 'PUT', body: { name } }), t('levelRenamed')); } catch (err) { fail(err); }
+  }
+  async function deleteLevel(r) {
+    if (!confirm(`${t('confirmDeleteLevel')} "${r.label}"?`)) return;
+    try { adopt(await api(`/access/roles/${r.key}`, { method: 'DELETE' }), t('levelDeleted')); } catch (err) { fail(err); }
   }
 
   return (
@@ -55,9 +81,30 @@ export default function AccessPanel() {
         </div>
         <div className="access-actions">
           {status && <span className={status.ok ? 'ok-msg' : 'error'}>{status.ok ? '✓ ' : ''}{status.text}</span>}
+          <button className="primary" onClick={() => setNewLevel(newLevel ? null : { name: '', base: 'viewer' })}>{t('newLevel')}</button>
           <button onClick={reset}>{t('resetDefaults')}</button>
         </div>
       </div>
+
+      {newLevel && (
+        <form className="card level-form" onSubmit={createLevel}>
+          <div className="level-fields">
+            <label>
+              <span className="muted">{t('levelName')}</span>
+              <input autoFocus required minLength={2} maxLength={40} value={newLevel.name}
+                onChange={(e) => setNewLevel({ ...newLevel, name: e.target.value })} placeholder="Ej.: Ventas externas" />
+            </label>
+            <label>
+              <span className="muted">{t('basedOn')}</span>
+              <select value={newLevel.base} onChange={(e) => setNewLevel({ ...newLevel, base: e.target.value })}>
+                {state.roles.map((r) => <option key={r.key} value={r.key}>{roleName(r.key)}</option>)}
+              </select>
+            </label>
+            <div className="row"><button className="primary">{t('createLevel')}</button><button type="button" onClick={() => setNewLevel(null)}>{t('cancel')}</button></div>
+          </div>
+          <p className="muted">{t('levelHelp')}</p>
+        </form>
+      )}
 
       <div className="segmented" role="tablist">
         {['action', 'ui'].map((s) => (
@@ -72,7 +119,21 @@ export default function AccessPanel() {
           <thead>
             <tr>
               <th>{t('element')}</th>
-              {roles.map((r) => <th key={r} className="center"><span className={`role-head role-${r}`}>{t(`role.${r}`)}</span></th>)}
+              {state.roles.map((r) => (
+                <th key={r.key} className="center">
+                  <span className="role-head" style={{ '--c': roleColor(r.key) }}>{roleName(r.key)}</span>
+                  <div className="role-meta">
+                    <span>{r.users} {t('usersN')}</span>
+                    {!r.builtin && (
+                      <>
+                        <button className="icon-btn" title={t('renameLevel')} aria-label={`${t('renameLevel')}: ${r.label}`} onClick={() => renameLevel(r)}>✏️</button>
+                        <button className="icon-btn" disabled={r.users > 0} title={r.users > 0 ? t('hasUsers') : t('deleteLevel')}
+                          aria-label={`${t('deleteLevel')}: ${r.label}`} onClick={() => deleteLevel(r)}>🗑️</button>
+                      </>
+                    )}
+                  </div>
+                </th>
+              ))}
             </tr>
           </thead>
           {groups.map((g) => {
@@ -90,7 +151,7 @@ export default function AccessPanel() {
                       <td key={r} className="center">
                         {frozen ? <span className="lock" title={r === 'admin' ? t('adminLocked') : t('lockedTip')}>🔒</span> : (
                           <input
-                            type="checkbox" className="group-check" title={t('whole')} aria-label={`${t(`grp.${g}`)} · ${t(`role.${r}`)}`}
+                            type="checkbox" className="group-check" title={t('whole')} aria-label={`${t(`grp.${g}`)} · ${roleName(r)}`}
                             checked={all}
                             ref={(el) => { if (el) el.indeterminate = on > 0 && !all; }}
                             onChange={() => toggleGroup(r, g, !all)}
@@ -111,7 +172,7 @@ export default function AccessPanel() {
                         ) : (
                           <label className="switch">
                             <input type="checkbox" checked={!!matrix[r][p.key]} onChange={(e) => toggle(r, p.key, e.target.checked)}
-                              aria-label={`${t(`perm.${p.key}`)} · ${t(`role.${r}`)}`} />
+                              aria-label={`${t(`perm.${p.key}`)} · ${roleName(r)}`} />
                             <span />
                           </label>
                         )}

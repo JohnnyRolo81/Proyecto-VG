@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useLang } from './i18n.jsx';
-import { Show } from './perm.jsx';
+import { Show, useRoleName, roleColor } from './perm.jsx';
 
 const PAGE = 25;
 const ICONS = { users: '👤', contacts: '📇', deals: '💼', tasks: '✅' };
 const STAGE_COLOR = { nuevo: '#3b6ef5', contactado: '#d98a00', propuesta: '#8b5cf6', ganado: '#1f9d55', perdido: '#d64545' };
-const ROLE_COLOR = { admin: '#d64545', manager: '#8b5cf6', user: '#3b6ef5', viewer: '#6b7385' };
 const NUMERIC = new Set(['id', 'amount']);
 
 const initials = (s) => String(s).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -19,6 +18,7 @@ function Chip({ color, children }) {
 
 export default function DbViewer() {
   const { t, lang } = useLang();
+  const roleName = useRoleName();
   const locale = lang === 'en' ? 'en-US' : 'es-MX';
   const [tables, setTables] = useState([]);
   const [current, setCurrent] = useState('contacts');
@@ -56,7 +56,7 @@ export default function DbViewer() {
         return <span className="who"><span className="avatar">{initials(v)}</span><strong>{v}</strong></span>;
       case 'title': return <strong>{v}</strong>;
       case 'email': return <a className="link" href={`mailto:${v}`}>{v}</a>;
-      case 'role': return <Chip color={ROLE_COLOR[v] || '#6b7385'}>{t(`role.${v}`)}</Chip>;
+      case 'role': return <Chip color={roleColor(v)}>{roleName(v)}</Chip>;
       case 'stage': return <Chip color={STAGE_COLOR[v] || '#6b7385'}>{t(`stage.${v}`)}</Chip>;
       case 'amount':
         return <span className="mono">{new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v)}</span>;

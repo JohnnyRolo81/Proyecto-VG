@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLang } from './i18n.jsx';
-import { Show } from './perm.jsx';
+import { Show, useRoleName, roleColor } from './perm.jsx';
 
-const ROLE_COLOR = { admin: '#d64545', manager: '#8b5cf6', user: '#3b6ef5', viewer: '#6b7385' };
 const GROUPS = ['dashboard', 'contacts', 'deals', 'tasks', 'db', 'users', 'access'];
 const GROUP_ICONS = { dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️' };
 
@@ -10,6 +9,7 @@ const initials = (s) => String(s).split(/\s+/).filter(Boolean).slice(0, 2).map((
 
 function ProfileModal({ user, onClose }) {
   const { t, lang } = useLang();
+  const roleName = useRoleName();
   const closeRef = useRef(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -33,13 +33,13 @@ function ProfileModal({ user, onClose }) {
           <span className="avatar avatar-lg">{initials(user.name)}</span>
           <div>
             <h2 id="profile-title">{user.name}</h2>
-            <span className="chip" style={{ '--c': ROLE_COLOR[user.role] || '#6b7385' }}>{t(`role.${user.role}`)}</span>
+            <span className="chip" style={{ '--c': roleColor(user.role) }}>{roleName(user.role)}</span>
           </div>
         </div>
 
         <dl className="profile-data">
           <Show id="ui.profile.email"><div><dt>{t('email')}</dt><dd>{user.email}</dd></div></Show>
-          <Show id="ui.profile.role"><div><dt>{t('role')}</dt><dd>{t(`role.${user.role}`)}</dd></div></Show>
+          <Show id="ui.profile.role"><div><dt>{t('role')}</dt><dd>{roleName(user.role)}</dd></div></Show>
           <Show id="ui.profile.since"><div><dt>{t('memberSince')}</dt><dd>{since}</dd></div></Show>
         </dl>
 
@@ -66,6 +66,7 @@ function ProfileModal({ user, onClose }) {
 // Menú desplegable del usuario (en la barra superior). Por ahora: "Ver perfil".
 export default function UserMenu({ user }) {
   const { t } = useLang();
+  const roleName = useRoleName();
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState(false);
   const box = useRef(null);
@@ -83,7 +84,7 @@ export default function UserMenu({ user }) {
     <div className="user-menu" ref={box}>
       <button className="menu-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="avatar">{initials(user.name)}</span>
-        <span className="menu-name">{user.name}<small>{t(`role.${user.role}`)}</small></span>
+        <span className="menu-name">{user.name}<small>{roleName(user.role)}</small></span>
         <span className="caret" aria-hidden="true">▾</span>
       </button>
       {open && (

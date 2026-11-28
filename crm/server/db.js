@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'user',
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- Niveles de acceso creados por el admin. Los 4 de fábrica (viewer, user, manager, admin) son implícitos.
+CREATE TABLE IF NOT EXISTS roles (
+  key TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS role_permissions (
   role TEXT NOT NULL,
   permission TEXT NOT NULL,

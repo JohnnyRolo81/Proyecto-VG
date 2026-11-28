@@ -1,13 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { api, setToken, getToken, setOnUnauthorized } from './api.js';
 import { useLang } from './i18n.jsx';
-import { PermCtx, usePerm, Show } from './perm.jsx';
+import { PermCtx, RolesCtx, usePerm, Show, useRoles, useRoleName } from './perm.jsx';
 import DbViewer from './DbViewer.jsx';
 import AccessPanel from './AccessPanel.jsx';
 import UserMenu from './UserMenu.jsx';
 
 // REGLA: cada elemento de la interfaz va en <Show id="ui.…"> y se registra en server/catalog.js (ver perm.jsx).
-const ROLES = ['admin', 'manager', 'user', 'viewer'];
 
 const STAGES = ['nuevo', 'contactado', 'propuesta', 'ganado', 'perdido'];
 const useMoney = () => {
@@ -282,8 +281,9 @@ function Tasks() {
 
 /* ---------------- Usuarios (solo admin) ---------------- */
 const RoleOptions = () => {
-  const { t } = useLang();
-  return ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>);
+  const { roles } = useRoles();
+  const roleName = useRoleName();
+  return roles.map((r) => <option key={r.key} value={r.key}>{roleName(r.key)}</option>);
 };
 
 function Users() {
@@ -362,6 +362,8 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState('dashboard');
+  const [roles, setRoles] = useState([]);
+  const reloadRoles = useCallback(() => api('/roles').then(setRoles).catch(() => {}), []);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('crm_theme');
@@ -383,8 +385,8 @@ export default function App() {
 
   // Al cambiar de pestaña se relee el usuario: así los cambios del panel de acceso se reflejan sin volver a iniciar sesión.
   useEffect(() => {
-    if (getToken()) api('/auth/me').then(setUser).catch(() => {});
-  }, [tab]);
+    if (getToken()) { api('/auth/me').then(setUser).catch(() => {}); reloadRoles(); }
+  }, [tab, reloadRoles]);
 
   const langButton = (
     <button className="lang-toggle" onClick={() => setLang(lang === 'es' ? 'en' : 'es')} title={t('switchLang')} aria-label={t('switchLang')}>
@@ -399,6 +401,7 @@ export default function App() {
   const visible = TABS.filter((x) => granted.has(x.perm));
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
+    <RolesCtx.Provider value={{ roles, reload: reloadRoles }}>
     <PermCtx.Provider value={perms}>
     <div className="app">
       <header>
@@ -421,5 +424,6 @@ export default function App() {
       </main>
     </div>
     </PermCtx.Provider>
+    </RolesCtx.Provider>
   );
 }

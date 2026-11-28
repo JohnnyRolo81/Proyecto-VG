@@ -26,13 +26,26 @@ const wrap = (fn) => (req, res) => {
   }
 };
 const sign = (u) => jwt.sign({ id: u.id, role: u.role }, SECRET, { expiresIn: '8h' });
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, created_at: u.created_at, permissions: permsOf(u.role) });
+const publicUser = (u) => ({
+  id: u.id, name: u.name, email: u.email, role: u.role, role_label: customLabels[u.role] ?? null,
+  created_at: u.created_at, permissions: permsOf(u.role),
+});
 const bearer = (req) => (req.headers.authorization || '').replace('Bearer ', '');
 
 // ---------- Niveles de acceso y permisos por elemento ----------
-// Roles (de menor a mayor): viewer < user < manager < admin. El admin siempre lo puede todo.
+// Niveles de fábrica (de menor a mayor): viewer < user < manager < admin. El admin siempre lo puede todo.
+// Además el admin puede crear niveles propios (tabla roles); cada nivel tiene sus permisos independientes.
 const LEVEL = { viewer: 1, user: 2, manager: 3, admin: 4 };
-const ROLES = Object.keys(LEVEL);
+const BUILTIN = Object.keys(LEVEL);
+let ROLES = BUILTIN; // claves de todos los niveles, en orden de columnas: de fábrica, personalizados y admin al final
+let customLabels = {}; // clave -> nombre visible de los niveles personalizados
+function loadRoles() {
+  const custom = db.prepare('SELECT key,label FROM roles ORDER BY created_at, rowid').all();
+  customLabels = Object.fromEntries(custom.map((r) => [r.key, r.label]));
+  ROLES = ['viewer', 'user', 'manager', ...custom.map((r) => r.key), 'admin'];
+}
+const roleList = () => ROLES.map((key) => ({ key, label: customLabels[key] ?? null, builtin: BUILTIN.includes(key) }));
+loadRoles();
 
 // Catálogo (ver catalog.js): acciones sobre los datos y elementos de la interfaz, activables por rol.
 const KEYS = new Set(CATALOG.map((p) => p.key));
@@ -44,6 +57,7 @@ const LOCKED = new Set(['users.view', 'users.create', 'users.edit', 'users.delet
 function defaultAllowed(role, perm) {
   if (role === 'admin') return true;
   if (perm.startsWith('ui.')) return true; // elementos de interfaz: visibles por defecto; el admin decide qué quitar
+  if (!(role in LEVEL)) return false; // niveles personalizados: acciones apagadas hasta que el admin las active
   if (LOCKED.has(perm) || perm === 'db.view') return false;
   const action = perm.split('.')[1];
   const needed = action === 'view' ? 1 : action === 'delete' ? 3 : 2;
@@ -52,7 +66,8 @@ function defaultAllowed(role, perm) {
 function seedDefaults(overwrite = false) {
   db.exec('BEGIN');
   try {
-    if (overwrite) db.exec('DELETE FROM role_permissions');
+    // "Restaurar de fábrica" solo toca los niveles de fábrica; los niveles creados por el admin no se modifican.
+    if (overwrite) db.exec("DELETE FROM role_permissions WHERE role IN ('viewer','user','manager')");
     const ins = db.prepare('INSERT OR IGNORE INTO role_permissions (role,permission,allowed) VALUES (?,?,?)');
     for (const role of ROLES.filter((r) => r !== 'admin')) {
       for (const { key } of CATALOG) ins.run(role, key, defaultAllowed(role, key) ? 1 : 0);
@@ -240,11 +255,14 @@ app.get('/api/db/:table', auth, needs('db.view'), wrap((req, res) => {
 }));
 
 // ---------- Panel de control de acceso ----------
-const accessState = () => ({
-  roles: ROLES,
-  catalog: CATALOG.map((p) => ({ ...p, locked: LOCKED.has(p.key) })),
-  matrix: Object.fromEntries(ROLES.map((r) => [r, Object.fromEntries(CATALOG.map((p) => [p.key, can(r, p.key)]))])),
-});
+const accessState = () => {
+  const counts = Object.fromEntries(db.prepare('SELECT role, COUNT(*) c FROM users GROUP BY role').all().map((r) => [r.role, r.c]));
+  return {
+    roles: roleList().map((r) => ({ ...r, users: counts[r.key] || 0 })),
+    catalog: CATALOG.map((p) => ({ ...p, locked: LOCKED.has(p.key) })),
+    matrix: Object.fromEntries(ROLES.map((r) => [r, Object.fromEntries(CATALOG.map((p) => [p.key, can(r, p.key)]))])),
+  };
+};
 
 app.get('/api/access', auth, needs('access.manage'), wrap((req, res) => res.json(accessState())));
 
@@ -269,7 +287,69 @@ app.put('/api/access', auth, needs('access.manage'), wrap((req, res) => {
 }));
 
 app.post('/api/access/reset', auth, needs('access.manage'), wrap((req, res) => {
-  seedDefaults(true);
+  seedDefaults(true); // solo los niveles de fábrica; los personalizados quedan intactos
+  loadPerms();
+  res.json(accessState());
+}));
+
+// ---------- Niveles de acceso personalizados ----------
+// Lista de niveles (clave y nombre visible) para mostrar etiquetas y llenar selectores; no es información sensible.
+app.get('/api/roles', auth, wrap((req, res) => res.json(roleList())));
+
+const slugify = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+const cleanName = (v) => String(v || '').trim().replace(/\s+/g, ' ');
+const nameError = (n) => (n.length < 2 || n.length > 40 ? 'El nombre debe tener entre 2 y 40 caracteres' : null);
+
+// Crea un nivel nuevo como COPIA de otro (base). Desde ahí es independiente: cambiarlo no afecta a los demás.
+app.post('/api/access/roles', auth, needs('access.manage'), wrap((req, res) => {
+  const name = cleanName(req.body.name);
+  const base = req.body.base || 'viewer';
+  const err = nameError(name);
+  if (err) return res.status(400).json({ error: err });
+  if (!ROLES.includes(base)) return res.status(400).json({ error: 'Nivel base inválido' });
+  if (Object.values(customLabels).some((l) => l.toLowerCase() === name.toLowerCase())
+      || BUILTIN.some((k) => k === slugify(name))) return res.status(409).json({ error: 'Ya existe un nivel con ese nombre' });
+  let key = slugify(name) || 'nivel';
+  for (let i = 2; ROLES.includes(key); i += 1) key = `${slugify(name) || 'nivel'}_${i}`;
+
+  db.exec('BEGIN');
+  try {
+    db.prepare('INSERT INTO roles (key,label) VALUES (?,?)').run(key, name);
+    const ins = db.prepare('INSERT INTO role_permissions (role,permission,allowed) VALUES (?,?,?)');
+    // Los permisos bloqueados (usuarios y este panel) nunca se copian: son solo del admin.
+    for (const { key: perm } of CATALOG) ins.run(key, perm, !LOCKED.has(perm) && can(base, perm) ? 1 : 0);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  loadRoles();
+  loadPerms();
+  res.status(201).json({ ...accessState(), created: key });
+}));
+
+app.put('/api/access/roles/:key', auth, needs('access.manage'), wrap((req, res) => {
+  if (!(req.params.key in customLabels)) return res.status(404).json({ error: 'Solo se pueden renombrar los niveles personalizados' });
+  const name = cleanName(req.body.name);
+  const err = nameError(name);
+  if (err) return res.status(400).json({ error: err });
+  if (Object.entries(customLabels).some(([k, l]) => k !== req.params.key && l.toLowerCase() === name.toLowerCase())) {
+    return res.status(409).json({ error: 'Ya existe un nivel con ese nombre' });
+  }
+  db.prepare('UPDATE roles SET label=? WHERE key=?').run(name, req.params.key);
+  loadRoles();
+  res.json(accessState());
+}));
+
+app.delete('/api/access/roles/:key', auth, needs('access.manage'), wrap((req, res) => {
+  const key = req.params.key;
+  if (!(key in customLabels)) return res.status(404).json({ error: 'Solo se pueden eliminar los niveles personalizados' });
+  const n = db.prepare('SELECT COUNT(*) c FROM users WHERE role=?').get(key).c;
+  if (n > 0) return res.status(400).json({ error: `El nivel "${customLabels[key]}" tiene ${n} usuario(s). Cámbiales el nivel antes de eliminarlo.` });
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM role_permissions WHERE role=?').run(key);
+    db.prepare('DELETE FROM roles WHERE key=?').run(key);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  loadRoles();
   loadPerms();
   res.json(accessState());
 }));
