@@ -416,7 +416,7 @@ export default function App() {
   const current = visible.find((x) => x.key === tab) || visible[0]; // si pierdes acceso a la pestaña actual, pasa a la primera permitida
   return (
     <RolesCtx.Provider value={{ roles, reload: reloadRoles }}>
-    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions} gpsAllowed={perms.can('ui.profile.gps')}>
+    <RegionProvider regions={regions} loaded={regionsLoaded} reload={reloadRegions} gpsAllowed={perms.can('ui.tz.gps')}>
     <PermCtx.Provider value={perms}>
     <div className="app">
       <header>

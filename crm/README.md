@@ -21,21 +21,22 @@ después solo un admin puede crear y gestionar usuarios (pestaña "usuarios").
 
 ## Ubicación, hora y moneda
 
-Al abrir el **menú del usuario** (arriba a la derecha) aparece una tarjeta con el **reloj en vivo**, el **lugar** y la
-**moneda** del país desde donde se abre el CRM, y el perfil tiene una sección "Ubicación" con una tarjeta destacada
-(ciudad, hora, moneda con su tasa y zona horaria). La barra superior queda despejada: menú, idioma, modo nocturno,
-usuario y Salir. Cada parte es un elemento del control de acceso (`ui.menu.time`, `ui.menu.place`, `ui.menu.currency`).
+En el **menú del usuario** (arriba a la derecha) están las opciones **Ver perfil** y **Zona horaria**. La ventana
+**Zona horaria** muestra el **lugar** (ciudad y país), el **reloj en vivo**, la **moneda** con su tasa y la zona horaria con
+su diferencia UTC, y desde ahí se elige el método de detección y la ciudad. La barra superior queda despejada: menú,
+idioma, modo nocturno, usuario y Salir. Cada parte es un elemento del control de acceso (`ui.menu.timezone` para la
+opción y `ui.tz.place`, `ui.tz.time`, `ui.tz.currency`, `ui.tz.zone`, `ui.tz.gps`, `ui.tz.city` para el contenido).
 La detección usa la **zona horaria del navegador**
 (sin servicios externos ni permisos): el país cuya lista de zonas la contenga; si ninguno, "Resto del mundo".
 Es aproximada (no distingue la ciudad exacta ni una VPN).
 
-- **Dos métodos de detección** (cada uno es el plan B del otro), elegibles en Perfil → Ubicación → *Método de detección*:
+- **Dos métodos de detección** (cada uno es el plan B del otro), elegibles en Menú del usuario → Zona horaria → *Método de detección*:
   1. **Zona horaria** (por defecto): automática, sin permisos.
   2. **GPS en tiempo real** (opcional): pide permiso al navegador, detecta el país y la **ciudad** y se actualiza al
      moverse más de 1 km (como máximo una consulta cada 10 s, y una cada 5 min aunque no te muevas).
   Si el GPS falla (permiso denegado, sin GPS, tiempo agotado, API caída, sin datos) se vuelve solo a la zona horaria y el
-  perfil dice por qué. Un punto verde en el avatar indica que el GPS está activo, y la tarjeta del menú muestra 📡 (GPS) o 🕐 (zona horaria). El elemento
-  `ui.profile.gps` del control de acceso permite desactivar el GPS para un nivel (entonces ni se arranca).
+  aviso lo explica. Un punto verde en el avatar indica que el GPS está activo, y la ventana muestra 📡 (GPS) o 🕐 (zona horaria). El elemento
+  `ui.tz.gps` del control de acceso permite desactivar el GPS para un nivel (entonces ni se arranca).
 - **API de geoposición:** `POST /api/geo/reverse` con `{ "lat": 4.71, "lon": -74.07, "lang": "es" }` (requiere sesión; POST
   para que las coordenadas no viajen en la URL) → `{ country_code, country, city, distance_km, timezone, accuracy, source }`.
   Es **100 % offline** (paquetes `all-the-cities` y `tz-lookup`): las coordenadas no salen del servidor, no se envían a
@@ -46,7 +47,7 @@ Es aproximada (no distingue la ciudad exacta ni una VPN).
   Límites: no conoce pueblos de menos de 15 000 hab.; cerca de una frontera puede asignar el país vecino si su ciudad
   está más cerca; los nombres de ciudades grandes vienen en inglés (New York City, Mexico City).
 - **Ciudad:** cada país tiene una ciudad, su capital por defecto (Colombia → Bogotá), que se muestra junto al país.
-  Quien abre el CRM desde otra ciudad la indica en su perfil → Ubicación → "Estoy en otra ciudad" (se guarda solo
+  Quien abre el CRM desde otra ciudad la indica en Menú del usuario → Zona horaria → "Estoy en otra ciudad" (se guarda solo
   en ese navegador y solo vale para ese país; "Volver a la capital" la quita). El admin define la capital al crear o
   editar un país.
 - Valores de fábrica: Colombia → COP (America/Bogota, tasa 4000, **ajústala a la real**) y el resto del mundo → USD

@@ -24,8 +24,10 @@ export const CATALOG = [
 
   // ----- Elementos de la interfaz (qué se ve en pantalla) -----
   ...ui('header', ['menu', 'language', 'theme', 'usermenu', 'logout']),
-  ...ui('menu', ['identity', 'place', 'time', 'currency', 'profile']),
-  ...ui('profile', ['email', 'role', 'since', 'location', 'gps', 'city', 'permissions']),
+  ...ui('menu', ['identity', 'profile', 'timezone']),
+  ...ui('profile', ['email', 'role', 'since', 'permissions']),
+  // Ventana "Zona horaria" (opción del menú del usuario): lugar, hora, moneda, zona, método de detección y ciudad.
+  ...ui('tz', ['place', 'time', 'currency', 'zone', 'gps', 'city']),
   ...ui('dashboard', ['contacts', 'open_deals', 'pipeline_value', 'won_value', 'pending_tasks', 'overdue_tasks', 'chart']),
   ...ui('contacts', ['search', 'col.email', 'col.phone', 'col.company']),
   ...ui('deals', ['amount', 'contact', 'stage_select']),

@@ -92,26 +92,14 @@ header { position:relative; }
 .menu-id-text .muted { font-size:.82em; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .menu-id-text .chip { margin-top:4px; font-size:.74em; }
 
-/* Tarjeta de ubicación (menú del usuario) */
-.loc-card { margin:0 0 8px; padding:14px; border-radius:14px; display:grid; gap:12px; background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--card)), color-mix(in srgb, #8b5cf6 12%, var(--card))); border:1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); }
-.loc-skeleton { height:150px; background:linear-gradient(90deg, var(--border), color-mix(in srgb, var(--border) 40%, transparent), var(--border)); background-size:200% 100%; animation:shimmer 1.4s linear infinite; }
+/* Ventana "Zona horaria": tarjeta destacada con lugar, hora, moneda y zona */
 @keyframes shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
-.loc-clock { display:flex; align-items:baseline; gap:4px; font-variant-numeric:tabular-nums; }
-.loc-hm { font-size:2.4em; font-weight:800; letter-spacing:-.02em; line-height:1; }
-.loc-s { font-size:1.15em; font-weight:600; color:var(--muted); }
-.loc-ap { margin-left:6px; font-size:.78em; font-weight:700; text-transform:uppercase; color:var(--accent); }
-.loc-date { margin-top:-6px; font-size:.86em; color:var(--muted); }
-.loc-date::first-letter, .loc-tile small::first-letter { text-transform:uppercase; }
-.loc-place { display:flex; align-items:center; gap:10px; }
 .loc-code { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:.82em; letter-spacing:.04em; color:#fff; background:linear-gradient(135deg, var(--accent), #8b5cf6); box-shadow:0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
 .loc-code.lg { width:54px; height:54px; font-size:1.05em; }
-.loc-names { display:grid; flex:1; min-width:0; line-height:1.2; }
-.loc-names strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.loc-names span { color:var(--muted); font-size:.85em; }
-.loc-cur { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding-top:10px; border-top:1px dashed color-mix(in srgb, var(--text) 20%, transparent); font-size:.92em; }
-.loc-cur small { font-variant-numeric:tabular-nums; }
-
-/* Tarjeta destacada de ubicación (perfil) */
+.loc-s { font-size:1.15em; font-weight:600; color:var(--muted); }
+.loc-ap { margin-left:6px; font-size:.78em; font-weight:700; text-transform:uppercase; color:var(--accent); }
+.loc-tile small::first-letter { text-transform:uppercase; }
+.loc-hero.loc-skeleton { height:200px; background:linear-gradient(90deg, var(--border), color-mix(in srgb, var(--border) 40%, transparent), var(--border)); background-size:200% 100%; animation:shimmer 1.4s linear infinite; }
 .loc-hero { margin-bottom:12px; padding:16px; border-radius:16px; display:grid; gap:14px; background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--card)), color-mix(in srgb, #8b5cf6 12%, var(--card))); border:1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); }
 .loc-hero-top { display:flex; align-items:center; gap:14px; }
 .loc-hero-names { flex:1; min-width:0; }
