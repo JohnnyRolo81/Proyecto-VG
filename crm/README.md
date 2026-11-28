@@ -21,16 +21,23 @@ después solo un admin puede crear y gestionar usuarios (pestaña "usuarios").
 
 ## Niveles de acceso
 
-| Rol | Ver | Crear / editar | Borrar | Gestionar usuarios |
-|---|---|---|---|---|
-| viewer (solo lectura) | sí | no | no | no |
-| user | sí | sí | no | no |
-| manager | sí | sí | sí | no |
-| admin | sí | sí | sí | sí |
+Cuatro niveles: `viewer` (solo lectura) < `user` < `manager` < `admin`. El admin siempre
+tiene todos los permisos.
 
-Los permisos se aplican en el servidor (`server/index.js`) y el rol se lee de la
-base de datos en cada petición, así que un cambio de rol o un borrado de usuario
-surte efecto de inmediato. Siempre debe quedar al menos un admin.
+El admin los configura en la pestaña **Control de acceso**: una matriz con cada elemento
+(ver / crear / editar / eliminar por módulo, ver el visor de base de datos) y un
+interruptor por nivel. La casilla de cada grupo enciende o apaga todos sus elementos a la
+vez, y "Restaurar valores de fábrica" deshace los cambios.
+
+Valores de fábrica: viewer solo ve, user además crea y edita, manager además elimina; el
+visor de base de datos queda solo para admin.
+
+Gestionar usuarios y el propio panel son siempre solo del admin (están bloqueados en la
+matriz): concederlos permitiría que alguien se ascienda a admin.
+
+Los permisos se guardan en la tabla `role_permissions`, se aplican en el servidor
+(`server/index.js`) y se leen en cada petición, así que un cambio surte efecto de
+inmediato. Siempre debe quedar al menos un admin.
 
 Define `JWT_SECRET` en el entorno del servidor para que las sesiones sobrevivan reinicios.
 La base de datos es el archivo `server/crm.db`.
