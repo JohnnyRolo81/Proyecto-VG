@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLang } from './i18n.jsx';
-import { Show, useRoleName, roleColor } from './perm.jsx';
-import { useRegion, useNow, cityOf } from './region.jsx';
+import { Show, usePerm, useRoleName, roleColor } from './perm.jsx';
+import { useRegion, useNow, cityOf, clockParts, offsetOf, currencyLabel, rateText } from './region.jsx';
 
 const GROUPS = ['dashboard', 'contacts', 'deals', 'tasks', 'db', 'users', 'access', 'regions'];
 const GROUP_ICONS = { dashboard: '📊', contacts: '📇', deals: '💼', tasks: '✅', db: '🗄️', users: '👤', access: '🛡️', regions: '🌎' };
@@ -11,13 +11,13 @@ const initials = (s) => String(s).split(/\s+/).filter(Boolean).slice(0, 2).map((
 function ProfileModal({ user, onClose }) {
   const { t, lang } = useLang();
   const roleName = useRoleName();
-  const { region, deviceTz, displayTz, matched, locale, timeIn, place, city, customCity, cityFrom, capital, setCity,
+  const { region, deviceTz, displayTz, matched, locale, city, customCity, cityFrom, capital, setCity,
     mode, setMode, gps, source, fallbackReason, usingGps } = useRegion();
   const now = useNow(1000);
   const [editCity, setEditCity] = useState(false);
   const [cityDraft, setCityDraft] = useState('');
-  let currencyName = region.currency;
-  try { currencyName = new Intl.DisplayNames([locale], { type: 'currency' }).of(region.currency) || region.currency; } catch { /* sin nombre */ }
+  const clock = clockParts(now, displayTz, locale);
+  const currencyName = currencyLabel(region.currency, locale);
   const closeRef = useRef(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -53,15 +53,33 @@ function ProfileModal({ user, onClose }) {
 
         <Show id="ui.profile.location">
           <h3 className="profile-sub">{t('loc.title')}</h3>
-          <dl className="profile-data">
-            <div><dt>{t('loc.place')}</dt><dd>{place}</dd></div>
-            <div><dt>{t('loc.tz')}</dt><dd>{displayTz}</dd></div>
-            <div><dt>{t('loc.time')}</dt><dd>{timeIn(now, { dateStyle: 'medium', timeStyle: 'medium' })}</dd></div>
-            <div><dt>{t('loc.currency')}</dt><dd>{currencyName} ({region.currency})</dd></div>
-            {region.currency !== 'USD' && (
-              <div><dt>{t('loc.rate')}</dt><dd>1 USD = {new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(region.rate)} {region.currency}</dd></div>
-            )}
-          </dl>
+          <div className="loc-hero">
+            <div className="loc-hero-top">
+              <span className="loc-code lg" aria-hidden="true">{region.is_default ? '🌐' : region.code}</span>
+              <div className="loc-hero-names">
+                <div className="loc-city">{city}</div>
+                <div className="loc-country">{region.name}</div>
+              </div>
+              <span className="chip" style={{ '--c': source === 'gps' ? '#1f9d55' : '#6b7385' }}>{source === 'gps' ? '📡' : '🕐'} {t(`gps.src.${source}`)}</span>
+            </div>
+            <div className="loc-tiles">
+              <div className="loc-tile loc-tile-time">
+                <span className="loc-tile-k">{t('loc.time')}</span>
+                <strong className="loc-tile-v">{clock.hm}<span className="loc-s">{clock.s}</span> <span className="loc-ap">{clock.period}</span></strong>
+                <small>{clock.date}</small>
+              </div>
+              <div className="loc-tile">
+                <span className="loc-tile-k">{t('loc.currency')}</span>
+                <strong className="loc-tile-v">{region.currency}</strong>
+                <small>{currencyName}{rateText(region, locale) && ` · ${rateText(region, locale)}`}</small>
+              </div>
+              <div className="loc-tile">
+                <span className="loc-tile-k">{t('loc.tz')}</span>
+                <strong className="loc-tile-v loc-tz">{displayTz}</strong>
+                <small>{offsetOf(now, displayTz, locale)}</small>
+              </div>
+            </div>
+          </div>
           <p className="muted loc-note">
             {source === 'gps' ? t('gps.detectedByGps') : (matched ? t('loc.detectedFrom') : t('loc.noMatch')).replace('{tz}', deviceTz)}
           </p>
@@ -141,10 +159,51 @@ function ProfileModal({ user, onClose }) {
   );
 }
 
-// Menú desplegable del usuario (en la barra superior). Por ahora: "Ver perfil".
+// Tarjeta de ubicación del menú del usuario: reloj en vivo, lugar y moneda. Solo existe mientras el menú está abierto
+// (así el reloj no corre en segundo plano). Cada parte es un elemento controlable del control de acceso.
+function LocationCard() {
+  const { t } = useLang();
+  const { can } = usePerm();
+  const { region, city, loaded, source, displayTz, locale } = useRegion();
+  const now = useNow(1000);
+  if (!can('ui.menu.time') && !can('ui.menu.place') && !can('ui.menu.currency')) return null;
+  // Sin los países cargados aún no se sabe dónde está el usuario: se muestra un hueco, nunca un lugar equivocado.
+  if (!loaded) return <div className="loc-card loc-skeleton" aria-hidden="true" />;
+  const clock = clockParts(now, displayTz, locale);
+  const rate = rateText(region, locale);
+  return (
+    <div className="loc-card" aria-label={t('loc.yourLocation')}>
+      <Show id="ui.menu.time">
+        <div className="loc-clock">
+          <span className="loc-hm">{clock.hm}</span><span className="loc-s">{clock.s}</span>
+          {clock.period && <span className="loc-ap">{clock.period}</span>}
+        </div>
+        <div className="loc-date">{clock.date}</div>
+      </Show>
+      <Show id="ui.menu.place">
+        <div className="loc-place">
+          <span className="loc-code" aria-hidden="true">{region.is_default ? '🌐' : region.code}</span>
+          <span className="loc-names"><strong>{city}</strong><span>{region.name}</span></span>
+          <span className="chip" style={{ '--c': source === 'gps' ? '#1f9d55' : '#6b7385' }} title={displayTz}>
+            {source === 'gps' ? '📡' : '🕐'} {t(`gps.src.${source}`)}
+          </span>
+        </div>
+      </Show>
+      <Show id="ui.menu.currency">
+        <div className="loc-cur">
+          <span>💱 <strong>{region.currency}</strong> <span className="muted">{currencyLabel(region.currency, locale)}</span></span>
+          {rate && <small className="muted">{rate}</small>}
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+// Menú desplegable del usuario (en la barra superior): identidad, ubicación y "Ver perfil".
 export default function UserMenu({ user }) {
   const { t } = useLang();
   const roleName = useRoleName();
+  const { source } = useRegion();
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState(false);
   const box = useRef(null);
@@ -161,13 +220,26 @@ export default function UserMenu({ user }) {
   return (
     <div className="user-menu" ref={box}>
       <button className="menu-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="avatar">{initials(user.name)}</span>
+        <span className="avatar-wrap">
+          <span className="avatar">{initials(user.name)}</span>
+          {source === 'gps' && <span className="status-dot" title={t('gps.src.gps')} />}
+        </span>
         <span className="menu-name">{user.name}<small>{roleName(user.role)}</small></span>
         <span className="caret" aria-hidden="true">▾</span>
       </button>
       {open && (
         <div className="menu-pop" role="menu">
-          <Show id="ui.menu.identity"><div className="menu-head"><strong>{user.name}</strong><span className="muted">{user.email}</span></div></Show>
+          <Show id="ui.menu.identity">
+            <div className="menu-id">
+              <span className="avatar avatar-md" aria-hidden="true">{initials(user.name)}</span>
+              <div className="menu-id-text">
+                <strong>{user.name}</strong>
+                <span className="muted">{user.email}</span>
+                <span className="chip" style={{ '--c': roleColor(user.role) }}>{roleName(user.role)}</span>
+              </div>
+            </div>
+          </Show>
+          <LocationCard />
           <Show id="ui.menu.profile"><button role="menuitem" onClick={() => { setOpen(false); setProfile(true); }}>👤 {t('viewProfile')}</button></Show>
         </div>
       )}

@@ -8,7 +8,7 @@ import UserMenu from './UserMenu.jsx';
 import NavMenu from './NavMenu.jsx';
 import { ResetNotice } from './ResetPassword.jsx';
 import RegionsAdmin from './RegionsAdmin.jsx';
-import { RegionProvider, useRegion, useNow } from './region.jsx';
+import { RegionProvider, useRegion } from './region.jsx';
 
 // REGLA: cada elemento de la interfaz va en <Show id="ui.…"> y se registra en server/catalog.js (ver perm.jsx).
 
@@ -16,20 +16,6 @@ const STAGES = ['nuevo', 'contactado', 'propuesta', 'ganado', 'perdido'];
 // Los montos se guardan en USD; se muestran en la moneda del país donde está el usuario (ver region.jsx).
 const useMoney = () => useRegion().money;
 
-/* ---------------- Lugar, hora y moneda (barra superior) ---------------- */
-function LocationBar() {
-  const { t } = useLang();
-  const { region, displayTz, timeIn, place, loaded, source } = useRegion();
-  const now = useNow(15000);
-  if (!loaded) return null; // sin los países cargados aún no se sabe dónde está el usuario: no se muestra un lugar equivocado
-  return (
-    <div className="locbar">
-      <Show id="ui.header.place"><span title={`${displayTz} · ${t(`gps.src.${source}`)}`}>{source === 'gps' ? '📡' : '📍'} {place}</span></Show>
-      <Show id="ui.header.time"><span title={displayTz}>🕐 {timeIn(now)}</span></Show>
-      <Show id="ui.header.currency"><span>💱 {region.currency}</span></Show>
-    </div>
-  );
-}
 const StageOptions = () => {
   const { t } = useLang();
   return STAGES.map((s) => <option key={s} value={s}>{t(`stage.${s}`)}</option>);
@@ -437,7 +423,6 @@ export default function App() {
         <strong>{t('appName')}</strong>
         <Show id="ui.header.menu"><NavMenu items={visible} current={current} onSelect={setTab} /></Show>
         <span className="header-spacer" />
-        <LocationBar />
         <Show id="ui.header.language">{langButton}</Show>
         <Show id="ui.header.theme">
           <button

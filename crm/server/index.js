@@ -91,6 +91,13 @@ function loadPerms() {
 }
 const can = (role, perm) => role === 'admin' || !!permCache[role]?.has(perm);
 const permsOf = (role) => (role === 'admin' ? CATALOG.map((p) => p.key) : [...(permCache[role] || [])]);
+// Elementos que cambiaron de clave al reubicarlos en la interfaz (de la barra superior al menú del usuario):
+// se conserva lo que el admin ya había configurado para cada nivel y se elimina la clave vieja.
+const RENAMED = { 'ui.header.place': 'ui.menu.place', 'ui.header.time': 'ui.menu.time', 'ui.header.currency': 'ui.menu.currency' };
+for (const [from, to] of Object.entries(RENAMED)) {
+  db.prepare('INSERT OR IGNORE INTO role_permissions (role,permission,allowed) SELECT role, ?, allowed FROM role_permissions WHERE permission=?').run(to, from);
+  db.prepare('DELETE FROM role_permissions WHERE permission=?').run(from);
+}
 seedDefaults();
 loadPerms();
 

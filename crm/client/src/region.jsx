@@ -35,6 +35,34 @@ export function useNow(ms = 15000) {
   return now;
 }
 
+// ---- Presentación de hora y moneda (la usan el menú del usuario y el perfil) ----
+// Hora en partes para poder darle estilo: { hm: "07:35", s: ":42", period: "a. m.", date: "sábado, 28 de noviembre" }
+export function clockParts(date, tz, locale) {
+  try {
+    const parts = new Intl.DateTimeFormat(locale, { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(date);
+    const get = (type) => parts.find((p) => p.type === type)?.value ?? '';
+    return {
+      hm: `${get('hour')}:${get('minute')}`,
+      s: `:${get('second')}`,
+      period: get('dayPeriod'),
+      date: new Intl.DateTimeFormat(locale, { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }).format(date),
+    };
+  } catch { return { hm: '--:--', s: '', period: '', date: '' }; }
+}
+// "UTC-5" a partir de la zona horaria.
+export function offsetOf(date, tz, locale) {
+  try {
+    const v = new Intl.DateTimeFormat(locale, { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(date).find((p) => p.type === 'timeZoneName')?.value;
+    return v ? v.replace('GMT', 'UTC') : '';
+  } catch { return ''; }
+}
+// "peso colombiano" a partir de "COP".
+export function currencyLabel(code, locale) {
+  try { return new Intl.DisplayNames([locale], { type: 'currency' }).of(code) || code; } catch { return code; }
+}
+export const rateText = (region, locale) =>
+  (region.currency === 'USD' ? '' : `1 USD = ${new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(region.rate)} ${region.currency}`);
+
 const CITY_KEY = 'crm_city';
 const MODE_KEY = 'crm_geo_mode';
 const readCity = () => {

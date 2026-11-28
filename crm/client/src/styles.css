@@ -76,9 +76,59 @@ button:disabled { opacity:.5; cursor:default; }
 .menu-name small { color:var(--muted); font-weight:400; font-size:.8em; }
 .caret { color:var(--muted); font-size:.8em; }
 .avatar-lg { width:64px; height:64px; font-size:1.3em; }
-.menu-pop { position:absolute; right:0; top:calc(100% + 8px); min-width:240px; z-index:20; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:6px; box-shadow:0 10px 30px rgba(0,0,0,.18); }
-.menu-head { display:grid; gap:2px; padding:8px 10px 10px; border-bottom:1px solid var(--border); margin-bottom:6px; }
-.menu-head .muted { font-size:.82em; overflow:hidden; text-overflow:ellipsis; }
+.menu-pop { position:absolute; right:0; top:calc(100% + 8px); min-width:240px; z-index:20; background:var(--card); border:1px solid var(--border); border-radius:16px; padding:8px; box-shadow:0 16px 40px rgba(0,0,0,.2); }
+.user-menu .menu-pop { width:320px; max-width:calc(100vw - 24px); }
+/* En pantallas estrechas los menús desplegables ocupan el ancho de la barra en vez de colgar de su botón (que podría cortarlos). */
+header { position:relative; }
+@media (max-width:620px) {
+  header .user-menu, header .nav-menu { position:static; }
+  header .menu-pop, header .user-menu .menu-pop, header .nav-pop { left:12px; right:12px; top:calc(100% + 4px); width:auto; min-width:0; max-width:none; }
+}
+.avatar-wrap { position:relative; display:inline-flex; }
+.status-dot { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; background:#1f9d55; border:2px solid var(--card); }
+.avatar-md { width:46px; height:46px; font-size:1em; }
+.menu-id { display:flex; align-items:center; gap:12px; padding:6px 6px 12px; }
+.menu-id-text { display:grid; gap:2px; min-width:0; justify-items:start; }
+.menu-id-text .muted { font-size:.82em; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.menu-id-text .chip { margin-top:4px; font-size:.74em; }
+
+/* Tarjeta de ubicación (menú del usuario) */
+.loc-card { margin:0 0 8px; padding:14px; border-radius:14px; display:grid; gap:12px; background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--card)), color-mix(in srgb, #8b5cf6 12%, var(--card))); border:1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); }
+.loc-skeleton { height:150px; background:linear-gradient(90deg, var(--border), color-mix(in srgb, var(--border) 40%, transparent), var(--border)); background-size:200% 100%; animation:shimmer 1.4s linear infinite; }
+@keyframes shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+.loc-clock { display:flex; align-items:baseline; gap:4px; font-variant-numeric:tabular-nums; }
+.loc-hm { font-size:2.4em; font-weight:800; letter-spacing:-.02em; line-height:1; }
+.loc-s { font-size:1.15em; font-weight:600; color:var(--muted); }
+.loc-ap { margin-left:6px; font-size:.78em; font-weight:700; text-transform:uppercase; color:var(--accent); }
+.loc-date { margin-top:-6px; font-size:.86em; color:var(--muted); }
+.loc-date::first-letter, .loc-tile small::first-letter { text-transform:uppercase; }
+.loc-place { display:flex; align-items:center; gap:10px; }
+.loc-code { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:.82em; letter-spacing:.04em; color:#fff; background:linear-gradient(135deg, var(--accent), #8b5cf6); box-shadow:0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+.loc-code.lg { width:54px; height:54px; font-size:1.05em; }
+.loc-names { display:grid; flex:1; min-width:0; line-height:1.2; }
+.loc-names strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.loc-names span { color:var(--muted); font-size:.85em; }
+.loc-cur { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding-top:10px; border-top:1px dashed color-mix(in srgb, var(--text) 20%, transparent); font-size:.92em; }
+.loc-cur small { font-variant-numeric:tabular-nums; }
+
+/* Tarjeta destacada de ubicación (perfil) */
+.loc-hero { margin-bottom:12px; padding:16px; border-radius:16px; display:grid; gap:14px; background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--card)), color-mix(in srgb, #8b5cf6 12%, var(--card))); border:1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); }
+.loc-hero-top { display:flex; align-items:center; gap:14px; }
+.loc-hero-names { flex:1; min-width:0; }
+.loc-city { font-size:1.5em; font-weight:800; letter-spacing:-.01em; line-height:1.1; }
+.loc-country { color:var(--muted); }
+.loc-tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.loc-tile-time { grid-column:1 / -1; }
+.loc-tile-time .loc-tile-v { font-size:2.1em; line-height:1.1; font-weight:800; }
+.loc-tile-time .loc-s { font-size:.55em; }
+.loc-tile-time .loc-ap { font-size:.45em; }
+@media (max-width:440px) { .loc-tiles { grid-template-columns:1fr; } .loc-hero-top { flex-wrap:wrap; } }
+.loc-tile { display:grid; gap:2px; padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:color-mix(in srgb, var(--card) 88%, transparent); }
+.loc-tile-k { font-size:.7em; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+.loc-tile-v { font-size:1.35em; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.loc-tile-v.loc-tz { font-size:1em; }
+.loc-tile small { font-size:.78em; color:var(--muted); }
+.loc-tile .loc-ap { margin-left:2px; }
 .menu-pop [role="menuitem"] { display:block; width:100%; text-align:left; border:0; border-radius:8px; padding:9px 10px; }
 .menu-pop [role="menuitem"]:hover, .menu-pop [role="menuitem"]:focus-visible { background:color-mix(in srgb, var(--accent) 12%, transparent); outline:none; }
 .modal-backdrop { position:fixed; inset:0; z-index:50; background:rgba(10,14,22,.55); display:grid; place-items:center; padding:16px; }
@@ -112,9 +162,7 @@ button:disabled { opacity:.5; cursor:default; }
 .rp-secret code { font-size:1.25em; font-weight:700; letter-spacing:.04em; user-select:all; word-break:break-all; }
 .notice-warn { padding:10px 12px; border-radius:10px; background:color-mix(in srgb, #d98a00 14%, transparent); border:1px solid color-mix(in srgb, #d98a00 35%, transparent); }
 /* ---- Lugar, hora y moneda + pantalla de países ---- */
-.locbar { display:flex; align-items:center; gap:6px; font-size:.82em; font-weight:600; white-space:nowrap; }
-.locbar > span { padding:4px 10px; border-radius:999px; background:color-mix(in srgb, var(--accent) 10%, transparent); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
-.loc-note { margin:-8px 0 16px; font-size:.82em; }
+.loc-note { margin:0 0 16px; font-size:.82em; }
 .city-box { margin:0 0 18px; padding:12px 14px; border:1px solid var(--border); border-radius:10px; display:grid; gap:10px; }
 .gps-box .segmented { margin:0; justify-self:start; }
 .gps-status { padding:8px 10px; border-radius:8px; font-size:.88em; background:color-mix(in srgb, #1f9d55 10%, transparent); border:1px solid color-mix(in srgb, #1f9d55 28%, transparent); }
